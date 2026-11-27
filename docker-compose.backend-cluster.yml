@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  # ----------------------------------------------------------------------------
+  # Nginx Layer-7 Load Balancer (Port 3000)
+  # ----------------------------------------------------------------------------
+  nginx-lb:
+    image: nginx:alpine
+    container_name: code2cloud-backend-lb
+    restart: always
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./deploy/nginx/backend-lb.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend-1
+      - backend-2
+      - backend-3
+    networks:
+      - backend-net
+
+  # ----------------------------------------------------------------------------
+  # Backend Replica 1 (Node.js + Express API)
+  # ----------------------------------------------------------------------------
+  backend-1:
+    build: ./server
+    container_name: code2cloud-backend-1
+    restart: always
+    env_file: ./server/.env
+    environment:
+      - PORT=3000
+      - REPLICA_ID=backend-replica-1
+    networks:
+      - backend-net
+
+  # ----------------------------------------------------------------------------
+  # Backend Replica 2 (Node.js + Express API)
+  # ----------------------------------------------------------------------------
+  backend-2:
+    build: ./server
+    container_name: code2cloud-backend-2
+    restart: always
+    env_file: ./server/.env
+    environment:
+      - PORT=3000
+      - REPLICA_ID=backend-replica-2
+    networks:
+      - backend-net
+
+  # ----------------------------------------------------------------------------
+  # Backend Replica 3 (Node.js + Express API)
+  # ----------------------------------------------------------------------------
+  backend-3:
+    build: ./server
+    container_name: code2cloud-backend-3
+    restart: always
+    env_file: ./server/.env
+    environment:
+      - PORT=3000
+      - REPLICA_ID=backend-replica-3
+    networks:
+      - backend-net
+
+networks:
+  backend-net:
+    driver: bridge

@@ -28,6 +28,14 @@ const defaultAllowed = [
     'http://localhost:80',
     'http://127.0.0.1:80',
     'http://localhost',
+    'https://code2cloud.online',
+    'http://code2cloud.online',
+    'https://www.code2cloud.online',
+    'http://www.code2cloud.online',
+    'http://54.147.61.196',
+    'http://54.147.61.196:80',
+    'http://44.222.152.20:3000',
+    'http://44.222.152.20',
     'http://3.110.221.10:5173',
     'http://3.110.221.10:80',
     'http://3.110.221.10'
@@ -47,6 +55,9 @@ const isAllowedOrigin = (origin) => {
     if (allowedOrigins.includes(cleanOrigin) || allowedOrigins.includes(origin)) return true;
     if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(cleanOrigin)) return true;
     if (/^https?:\/\/3\.110\.221\.10(:\d+)?$/.test(cleanOrigin)) return true;
+    if (/^https?:\/\/54\.147\.61\.196(:\d+)?$/.test(cleanOrigin)) return true;
+    if (/^https?:\/\/44\.222\.152\.20(:\d+)?$/.test(cleanOrigin)) return true;
+    if (/^https?:\/\/(www\.)?code2cloud\.online(:\d+)?$/.test(cleanOrigin)) return true;
     return false;
 };
 

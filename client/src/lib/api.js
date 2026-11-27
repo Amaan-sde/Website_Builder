@@ -10,6 +10,10 @@ export const getBaseServerUrl = () => {
             }
             return 'http://localhost:3000';
         }
+        // In production on code2cloud.online or frontend IP, route via Nginx reverse proxy (same-origin, SSL secure)
+        if (hostname.includes('code2cloud.online') || hostname === '54.147.61.196') {
+            return '';
+        }
     }
     return import.meta.env.VITE_SERVER_URL || 'http://localhost:3000';
 };
