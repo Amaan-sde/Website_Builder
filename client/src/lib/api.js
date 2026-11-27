@@ -10,12 +10,10 @@ export const getBaseServerUrl = () => {
             }
             return 'http://localhost:3000';
         }
-        // In production on code2cloud.online or frontend IP, route via Nginx reverse proxy (same-origin, SSL secure)
-        if (hostname.includes('code2cloud.online') || hostname === '54.147.61.196') {
-            return '';
-        }
+        // In production on code2cloud.online, server IP, or any non-localhost host, route via Nginx reverse proxy (same-origin, SSL secure)
+        return '';
     }
-    return import.meta.env.VITE_SERVER_URL || 'http://localhost:3000';
+    return import.meta.env.VITE_SERVER_URL || '';
 };
 
 const api = axios.create({

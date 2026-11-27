@@ -20,6 +20,9 @@ const deployCtrl = require('./controllers/deploy.controller.js');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Trust reverse proxies (Nginx load balancer & frontend reverse proxy) for accurate client IP and rate limiting
+app.set('trust proxy', true);
+
 connectDb();
 
 const defaultAllowed = [
