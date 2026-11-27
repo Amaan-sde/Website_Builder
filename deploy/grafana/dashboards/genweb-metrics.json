@@ -139,7 +139,7 @@
   "time": { "from": "now-15m", "to": "now" },
   "timepicker": { "refresh_intervals": ["5s", "10s", "30s", "1m"] },
   "timezone": "browser",
-  "title": "GenWeb AI - Production Cluster Telemetry",
+  "title": "Code2Cloud - Production Cluster Performance & Load Telemetry",
   "uid": "genweb-production-telemetry"
 }
 
