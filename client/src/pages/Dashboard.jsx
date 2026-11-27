@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
-import api from '../lib/api';
+import api, { getBaseServerUrl } from '../lib/api';
 import toast from 'react-hot-toast';
 import Navbar from '../components/Navbar';
 import CreateProjectModal from '../components/CreateProjectModal';
@@ -276,7 +276,7 @@ export default function Dashboard() {
                                                 <button
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        const serverUrl = import.meta.env.VITE_SERVER_URL || 'http://3.110.167.167:3000';
+                                                        const serverUrl = getBaseServerUrl();
                                                         window.open(`${serverUrl}/site/${project._id}`, '_blank');
                                                     }}
                                                     className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1"
@@ -322,7 +322,7 @@ class EventSourceWithPost {
 
     async _connect(url, body) {
         try {
-            const serverUrl = import.meta.env.VITE_SERVER_URL || 'http://3.110.167.167:3000';
+            const serverUrl = getBaseServerUrl();
             const token = localStorage.getItem('token');
             const headers = { 'Content-Type': 'application/json' };
             if (token) headers['Authorization'] = `Bearer ${token}`;

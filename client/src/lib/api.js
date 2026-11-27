@@ -1,7 +1,21 @@
 import axios from 'axios';
 
+export const getBaseServerUrl = () => {
+    if (typeof window !== 'undefined') {
+        const hostname = window.location.hostname;
+        if (hostname === 'localhost' || hostname === '127.0.0.1') {
+            const envUrl = import.meta.env.VITE_SERVER_URL;
+            if (envUrl && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1'))) {
+                return envUrl;
+            }
+            return 'http://localhost:3000';
+        }
+    }
+    return import.meta.env.VITE_SERVER_URL || 'http://localhost:3000';
+};
+
 const api = axios.create({
-    baseURL: import.meta.env.VITE_SERVER_URL || 'http://3.110.167.167:3000',
+    baseURL: getBaseServerUrl(),
     withCredentials: true,
     timeout: 10000
 });

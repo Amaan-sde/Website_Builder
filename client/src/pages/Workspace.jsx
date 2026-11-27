@@ -4,7 +4,7 @@ import Editor from '@monaco-editor/react';
 import { motion, AnimatePresence } from 'motion/react';
 import JSZip from 'jszip';
 import { useAuth } from '../contexts/AuthContext';
-import api from '../lib/api';
+import api, { getBaseServerUrl } from '../lib/api';
 import toast from 'react-hot-toast';
 import {
     Play, Eye, Code2, Columns, Smartphone, Tablet, Monitor,
@@ -622,7 +622,7 @@ export default function Workspace() {
     const [githubPushResult, setGithubPushResult] = useState(null);
     const [githubImporting, setGithubImporting] = useState(false);
 
-    const serverUrl = import.meta.env.VITE_SERVER_URL || 'http://3.110.167.167:3000';
+    const serverUrl = getBaseServerUrl();
 
     const bundledHtml = useMemo(() => {
         return bundlePreviewHtml(fileContents, project?.framework);
