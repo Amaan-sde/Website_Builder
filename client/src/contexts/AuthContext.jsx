@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { signInWithPopup } from 'firebase/auth';
+import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { auth, provider } from '../firebase';
 import api from '../lib/api';
 
@@ -24,6 +24,22 @@ export function AuthProvider({ children }) {
         fetchCurrentUser();
     }, [fetchCurrentUser]);
 
+    // Clean up stale or corrupted Firebase refresh tokens automatically
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+            if (fbUser) {
+                try {
+                    await fbUser.getIdToken();
+                } catch (err) {
+                    console.warn('Stale Firebase session detected, clearing invalid auth state:', err?.message);
+                    try { await signOut(auth); } catch {}
+                    localStorage.removeItem('token');
+                }
+            }
+        });
+        return () => unsubscribe();
+    }, []);
+
     useEffect(() => {
         const handle = () => { setUser(null); };
         window.addEventListener('auth:unauthorized', handle);
@@ -31,14 +47,21 @@ export function AuthProvider({ children }) {
     }, []);
 
     const loginWithGoogle = async () => {
-        const result = await signInWithPopup(auth, provider);
-        const idToken = await result.user.getIdToken();
-        const { data } = await api.post('/api/auth/google', { idToken });
-        if (data.token) {
-            localStorage.setItem('token', data.token);
+        try {
+            const result = await signInWithPopup(auth, provider);
+            const idToken = await result.user.getIdToken();
+            const { data } = await api.post('/api/auth/google', { idToken });
+            if (data.token) {
+                localStorage.setItem('token', data.token);
+            }
+            setUser(data.user);
+            return data.user;
+        } catch (err) {
+            if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+                try { await signOut(auth); } catch {}
+            }
+            throw err;
         }
-        setUser(data.user);
-        return data.user;
     };
 
     const loginAsDemo = async () => {
@@ -52,7 +75,12 @@ export function AuthProvider({ children }) {
 
     const logout = async () => {
         localStorage.removeItem('token');
-        await api.get('/api/auth/logout');
+        try {
+            await signOut(auth);
+        } catch {}
+        try {
+            await api.get('/api/auth/logout');
+        } catch {}
         setUser(null);
     };
 
