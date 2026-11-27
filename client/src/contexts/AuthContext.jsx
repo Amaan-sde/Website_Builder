@@ -10,6 +10,12 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
 
     const fetchCurrentUser = useCallback(async () => {
+        const token = localStorage.getItem('token');
+        if (!token) {
+            setUser(null);
+            setLoading(false);
+            return;
+        }
         try {
             const { data } = await api.get('/api/user/me');
             setUser(data?._id ? data : null);
