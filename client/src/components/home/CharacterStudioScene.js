@@ -365,7 +365,7 @@ export class CharacterStudioScene {
         const hairMat = new THREE.MeshStandardMaterial({ color: 0x0c0e18, roughness: 0.9 });
         const hair = new THREE.Mesh(hairGeo, hairMat);
         hair.position.set(0, 0.04, -0.02);
-        hairGroup.add(hair);
+        headGroup.add(hair);
 
         // Studio Designer Headphones (Torus headband + ear cushions)
         const bandGeo = new THREE.TorusGeometry(0.18, 0.018, 12, 32, Math.PI);
