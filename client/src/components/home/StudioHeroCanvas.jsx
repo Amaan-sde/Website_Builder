@@ -227,13 +227,22 @@ export default function StudioHeroCanvas({
         renderer.domElement.style.touchAction = 'pan-y';
 
         // Track user direct drag interaction: smoothly switches to 'explore' mode without resetting camera
+        let isUserDragging = false;
         const handleControlStart = () => {
+            isUserDragging = true;
             if (cameraModeRef.current !== 'explore') {
                 cameraModeRef.current = 'explore';
                 onModeChangeRef.current?.('explore');
             }
+            ensureLoopRunning();
+        };
+        const handleControlEnd = () => {
+            isUserDragging = false;
+            idleFramesCount = 60; // Allow damping to settle smoothly
+            ensureLoopRunning();
         };
         controls.addEventListener('start', handleControlStart);
+        controls.addEventListener('end', handleControlEnd);
 
         // -------------------------------------------------------------
         // Master GSAP Storytelling Timeline (24s cinematic cycle)
@@ -323,6 +332,8 @@ export default function StudioHeroCanvas({
         let rafId = null;
         let lastTime = performance.now();
         let idleFramesCount = 60;
+        const targetShotPos = new THREE.Vector3();
+        const targetShotLook = new THREE.Vector3();
 
         const ensureLoopRunning = () => {
             idleFramesCount = 45;
@@ -331,8 +342,6 @@ export default function StudioHeroCanvas({
                 rafId = requestAnimationFrame(renderLoop);
             }
         };
-
-        controls.addEventListener('change', ensureLoopRunning);
 
         const onVisibilityChange = () => {
             if (!document.hidden) {
@@ -353,7 +362,7 @@ export default function StudioHeroCanvas({
             if (activePlaying) {
                 animTime += delta;
                 idleFramesCount = 45;
-            } else if (tweeningCameraPreset) {
+            } else if (tweeningCameraPreset || isUserDragging) {
                 idleFramesCount = 45;
             } else {
                 idleFramesCount--;
@@ -363,8 +372,10 @@ export default function StudioHeroCanvas({
             if (cameraModeRef.current === 'cinematic') {
                 if (activePlaying) {
                     const shot = evaluateCinematicCamera(movieProxy.progress);
-                    camera.position.lerp(new THREE.Vector3(...shot.pos), 0.075);
-                    controls.target.lerp(new THREE.Vector3(...shot.target), 0.075);
+                    targetShotPos.set(...shot.pos);
+                    targetShotLook.set(...shot.target);
+                    camera.position.lerp(targetShotPos, 0.075);
+                    controls.target.lerp(targetShotLook, 0.075);
                 }
             } else if (tweeningCameraPreset) {
                 // Smooth preset glide in Explore 360° mode (Front / Shoulder / Back / Side)
@@ -383,7 +394,7 @@ export default function StudioHeroCanvas({
             renderer.render(scene, camera);
 
             // Continue loop only while active or settling damping
-            if (activePlaying || tweeningCameraPreset || idleFramesCount > 0) {
+            if (activePlaying || tweeningCameraPreset || isUserDragging || idleFramesCount > 0) {
                 rafId = requestAnimationFrame(renderLoop);
             }
         };
@@ -396,8 +407,8 @@ export default function StudioHeroCanvas({
             if (rafId) cancelAnimationFrame(rafId);
             window.removeEventListener('resize', onResize);
             document.removeEventListener('visibilitychange', onVisibilityChange);
-            controls.removeEventListener('change', ensureLoopRunning);
             controls.removeEventListener('start', handleControlStart);
+            controls.removeEventListener('end', handleControlEnd);
             masterTl.kill();
             controls.dispose();
             envRenderTarget.dispose();

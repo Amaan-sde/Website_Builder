@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -42,10 +42,19 @@ export default function HeroCinematicSection({ onOpenLogin }) {
     // 3D Playback & Camera Control State
     const [cameraMode, setCameraMode] = useState('cinematic'); // 'cinematic' | 'explore'
     const [isPlaying, setIsPlaying] = useState(true);
-    const [movieProgress, setMovieProgress] = useState(0);
     const [seekCommand, setSeekCommand] = useState(null);
     const [orbitPresetCommand, setOrbitPresetCommand] = useState(null);
     const [zoomCommand, setZoomCommand] = useState(null);
+
+    // High-performance direct DOM references for 60fps movie timeline elements
+    // Completely decouples GSAP continuous progress updates from React virtual DOM reconciliations!
+    const [activeChapterIdx, setActiveChapterIdx] = useState(0);
+    const activeChapterRef = useRef(0);
+    const progressBarRef = useRef(null);
+    const percentTextRef = useRef(null);
+    const circleProgressRef = useRef(null);
+    const scrubberInputRef = useRef(null);
+    const movieProgressRef = useRef(0);
 
     // Rotate placeholder prompt hint
     useEffect(() => {
@@ -56,7 +65,32 @@ export default function HeroCinematicSection({ onOpenLogin }) {
     }, []);
 
     const handleProgressChange = useCallback((p) => {
-        setMovieProgress(p);
+        movieProgressRef.current = p;
+        if (progressBarRef.current) {
+            progressBarRef.current.style.width = `${p * 100}%`;
+        }
+        if (percentTextRef.current) {
+            percentTextRef.current.textContent = `${Math.round(p * 100)}%`;
+        }
+        if (circleProgressRef.current) {
+            circleProgressRef.current.style.strokeDashoffset = `${2 * Math.PI * 19 * (1 - p)}`;
+        }
+        if (scrubberInputRef.current) {
+            scrubberInputRef.current.value = p;
+        }
+
+        // Only trigger a React state re-render when a chapter boundary actually changes (once every ~4 seconds)
+        let newChapterIdx = 0;
+        for (let i = CHAPTERS.length - 1; i >= 0; i--) {
+            if (p >= CHAPTERS[i].progress - 0.04) {
+                newChapterIdx = i;
+                break;
+            }
+        }
+        if (newChapterIdx !== activeChapterRef.current) {
+            activeChapterRef.current = newChapterIdx;
+            setActiveChapterIdx(newChapterIdx);
+        }
     }, []);
 
     const handleModeChange = useCallback((mode) => {
@@ -79,19 +113,31 @@ export default function HeroCinematicSection({ onOpenLogin }) {
     };
 
     const handleSelectChapter = (progress) => {
+        movieProgressRef.current = progress;
+        if (progressBarRef.current) progressBarRef.current.style.width = `${progress * 100}%`;
+        if (percentTextRef.current) percentTextRef.current.textContent = `${Math.round(progress * 100)}%`;
+        if (circleProgressRef.current) circleProgressRef.current.style.strokeDashoffset = `${2 * Math.PI * 19 * (1 - progress)}`;
+        if (scrubberInputRef.current) scrubberInputRef.current.value = progress;
+
+        let newChapterIdx = 0;
+        for (let i = CHAPTERS.length - 1; i >= 0; i--) {
+            if (progress >= CHAPTERS[i].progress - 0.04) {
+                newChapterIdx = i;
+                break;
+            }
+        }
+        if (newChapterIdx !== activeChapterRef.current) {
+            activeChapterRef.current = newChapterIdx;
+            setActiveChapterIdx(newChapterIdx);
+        }
+
         setSeekCommand({ progress, ts: Date.now() });
-        setMovieProgress(progress);
     };
 
     const handlePresetClick = (preset) => {
         setCameraMode('explore');
         setOrbitPresetCommand({ ...preset, ts: Date.now() });
     };
-
-    // Determine currently active chapter highlight based on continuous progress
-    const currentChapterIdx = CHAPTERS.reduce((bestIdx, ch, idx) => {
-        return movieProgress >= ch.progress - 0.04 ? idx : bestIdx;
-    }, 0);
 
     return (
         <section
@@ -353,6 +399,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                                         strokeWidth="2.5"
                                     />
                                     <circle
+                                        ref={circleProgressRef}
                                         cx="22"
                                         cy="22"
                                         r="19"
@@ -361,7 +408,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                                         strokeWidth="2.5"
                                         strokeLinecap="round"
                                         strokeDasharray={2 * Math.PI * 19}
-                                        strokeDashoffset={2 * Math.PI * 19 * (1 - movieProgress)}
+                                        strokeDashoffset={2 * Math.PI * 19}
                                         className="transition-[stroke-dashoffset] duration-150 ease-linear"
                                     />
                                 </svg>
@@ -395,7 +442,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                                     </span>
                                 </div>
                                 <div className="text-[11px] font-mono text-slate-300 hidden sm:block truncate max-w-[140px]">
-                                    {CHAPTERS[currentChapterIdx]?.label}
+                                    {CHAPTERS[activeChapterIdx]?.label}
                                 </div>
                             </div>
                         </div>
@@ -403,7 +450,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                         {/* Interactive 6-Shot Storytelling Chapters */}
                         <div className="flex flex-wrap items-center gap-1.5 flex-1 justify-center">
                             {CHAPTERS.map((ch, idx) => {
-                                const isActive = idx === currentChapterIdx;
+                                const isActive = idx === activeChapterIdx;
                                 return (
                                     <button
                                         key={ch.id}
@@ -423,8 +470,8 @@ export default function HeroCinematicSection({ onOpenLogin }) {
 
                         {/* Precision Percentage Readout */}
                         <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-white/10">
-                            <span className="text-xs font-mono font-bold text-blue-200 tabular-nums w-9 text-right">
-                                {Math.round(movieProgress * 100)}%
+                            <span ref={percentTextRef} className="text-xs font-mono font-bold text-blue-200 tabular-nums w-9 text-right">
+                                0%
                             </span>
                         </div>
                     </div>
@@ -433,9 +480,10 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                     <div className="relative h-2 flex items-center group/track">
                         <div className="absolute inset-x-0 h-1 rounded-full bg-slate-800/90 overflow-hidden">
                             <div
+                                ref={progressBarRef}
                                 className="h-full rounded-full transition-all duration-75"
                                 style={{
-                                    width: `${movieProgress * 100}%`,
+                                    width: '0%',
                                     background: isPlaying
                                         ? 'linear-gradient(90deg, #2563eb 0%, #60a5fa 60%, #38bdf8 100%)'
                                         : 'linear-gradient(90deg, #d97706 0%, #fbbf24 100%)',
@@ -444,12 +492,13 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                             />
                         </div>
                         <input
+                            ref={scrubberInputRef}
                             aria-label="Timeline scrubber"
                             type="range"
                             min={0}
                             max={1}
                             step={0.005}
-                            value={movieProgress}
+                            defaultValue={0}
                             onChange={(e) => handleSelectChapter(parseFloat(e.target.value))}
                             className="relative z-10 w-full h-3 opacity-0 cursor-pointer"
                         />

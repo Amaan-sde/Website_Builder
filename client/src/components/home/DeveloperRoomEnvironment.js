@@ -56,7 +56,7 @@ function buildImagePoster(group, textureUrl, x, y, z, ry, pw = 0.72, ph = 1.28, 
         new THREE.BoxGeometry(pw + 0.048, ph + 0.048, 0.024),
         frameMat
     );
-    outerFrame.castShadow = true;
+    outerFrame.castShadow = false;
     outerFrame.receiveShadow = true;
     pg.add(outerFrame);
 
@@ -92,13 +92,6 @@ function buildImagePoster(group, textureUrl, x, y, z, ry, pw = 0.72, ph = 1.28, 
     display.position.z = 0.014;
     display.receiveShadow = true;
     pg.add(display);
-
-    // Subtle soft gallery accent point light illuminating the poster artwork
-    if (accentLight) {
-        const spot = new THREE.PointLight(accentLight.color || 0xffffff, accentLight.intensity || 0.28, accentLight.dist || 2.2);
-        spot.position.set(0, ph * 0.35, 0.35);
-        pg.add(spot);
-    }
 
     group.add(pg);
     return pg;
@@ -238,8 +231,8 @@ function buildDeskLamp(group, x, y, z) {
     shade.castShadow = true;
     lg.add(shade);
 
-    // Actual light
-    const bulb = new THREE.PointLight(0xfff3e0, 1.1, 1.8);
+    // Actual light - warm task light directly on desk surface (1 of 5 allowed scene lights)
+    const bulb = new THREE.PointLight(0xfff3e0, 0.85, 2.0);
     bulb.position.set(0.085, 0.31, 0);
     lg.add(bulb);
 
@@ -258,7 +251,7 @@ function buildWindow(group, x, y, z, ry) {
 
     // Outer frame
     const outerFrame = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.1, frameH + 0.1, 0.06), frameMat);
-    outerFrame.castShadow = true;
+    outerFrame.castShadow = false;
     wg.add(outerFrame);
 
     // Window pane — city night view canvas
@@ -352,11 +345,6 @@ function buildWindow(group, x, y, z, ry) {
         wg.add(bar);
     });
 
-    // Subtle warm glow from window
-    const windowGlow = new THREE.PointLight(0x4488cc, 0.55, 3.0);
-    windowGlow.position.set(0, 0, 0.5);
-    wg.add(windowGlow);
-
     // Curtains
     const curtainMat = new THREE.MeshStandardMaterial({
         color: 0x1a1a2e,
@@ -386,10 +374,6 @@ function buildLEDStrip(group, x, y, z, length, axis = 'x', color = 0x3b82f6) {
     const strip = new THREE.Mesh(geo, mat);
     strip.position.set(x, y, z);
     group.add(strip);
-
-    const light = new THREE.PointLight(color, 0.45, 1.8);
-    light.position.set(x, y, z);
-    group.add(light);
 
     return strip;
 }
@@ -520,10 +504,6 @@ export function buildDeveloperRoom(group) {
         ceilLight.rotation.x = Math.PI / 2;
         ceilLight.position.set(i * 1.6, CEIL_Y - 0.001, 0);
         group.add(ceilLight);
-
-        const ceilPL = new THREE.PointLight(0xfff5e0, 0.75, 4.0);
-        ceilPL.position.set(i * 1.6, CEIL_Y - 0.08, 0);
-        group.add(ceilPL);
     }
 
     // ── WALLS ─────────────────────────────────────────────────────────────────
@@ -667,20 +647,6 @@ export function buildDeveloperRoom(group) {
     group.add(figure);
 
     // ── AMBIENT ROOM LIGHTS ───────────────────────────────────────────────────
-    // Warm overhead ambient from ceiling
-    const ambWarm = new THREE.PointLight(0xfff0d8, 0.6, 7.0);
-    ambWarm.position.set(0, CEIL_Y - 0.1, 0);
-    group.add(ambWarm);
-
-    // Blue ambient from window wall
-    const ambCool = new THREE.PointLight(0x1e3a8a, 0.4, 5.5);
-    ambCool.position.set(-halfW + 0.5, FLOOR_Y + 1.9, 1.5);
-    group.add(ambCool);
-
-    // Soft hemisphere to lift shadows inside room
-    const hemi = new THREE.HemisphereLight(0x1e2d4a, 0x0a0d14, 0.38);
-    group.add(hemi);
-
     return {
         floor,
         ceiling,

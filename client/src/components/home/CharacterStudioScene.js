@@ -83,6 +83,10 @@ export class CharacterStudioScene {
         this.holographicParts = {};
         this.workstation = null;
 
+        // Pre-allocated reusable math singletons to eliminate garbage collection inside 60fps render loop
+        this._qTmp = new THREE.Quaternion();
+        this._eTmp = new THREE.Euler();
+
         this.workstation = buildWorkstationEnvironment(this.group, this.screenTexture);
         this.buildHolographicEmergingElement();
         this.setupStudioLighting();
@@ -114,11 +118,16 @@ export class CharacterStudioScene {
     }
 
     setupStudioLighting() {
-        // Warm softbox key light sculpting face, hair, and hoodie folds with natural human skin tones
-        const keyLight = new THREE.DirectionalLight(0xfff3e6, 1.55);
+        // High-performance consolidated 5-light budget:
+        // 1. Key DirectionalLight (with optimized 1024x1024 shadow map)
+        // 2. Fill DirectionalLight
+        // 3. Ambient HemisphereLight
+        // 4. Interactive Screen Glow PointLight
+        // (5th light is the warm desk lamp PointLight in DeveloperRoomEnvironment)
+        const keyLight = new THREE.DirectionalLight(0xfff3e6, 1.65);
         keyLight.position.set(2.0, 3.4, 2.4);
         keyLight.castShadow = true;
-        keyLight.shadow.mapSize.set(1536, 1536);
+        keyLight.shadow.mapSize.set(1024, 1024);
         keyLight.shadow.camera.near = 0.5;
         keyLight.shadow.camera.far = 10;
         keyLight.shadow.camera.left = -2.2;
@@ -128,37 +137,18 @@ export class CharacterStudioScene {
         keyLight.shadow.bias = -0.0004;
         this.scene.add(keyLight);
 
-        // Soft, subtle hair and shoulder rim light — repositioned to graze only hair crown and hoodie collar,
-        // preventing harsh, artificial light or glare from washing over the MacBook lid
-        const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
-        rimLight.position.set(-1.8, 3.2, -3.2);
-        this.scene.add(rimLight);
-
         // Gentle studio fill from front-left
-        const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.65);
+        const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.60);
         fillLight.position.set(-2.2, 1.6, 2.0);
         this.scene.add(fillLight);
 
-        // Gentle eye & skin catchlight
-        const faceAccent = new THREE.PointLight(0xffedd5, 0.38, 2.6);
-        faceAccent.position.set(0.50, 0.42, 0.80);
-        this.scene.add(faceAccent);
-
         // Screen light bouncing softly off character hands, chin, and blue-light lenses
-        this.screenLight = new THREE.PointLight(0x60a5fa, 0.95, 1.7);
+        this.screenLight = new THREE.PointLight(0x60a5fa, 0.85, 1.8);
         this.screenLight.position.set(0.05, 0.02, 0.05);
         this.group.add(this.screenLight);
 
-        // Subtle wing monitor bounce fills
-        const leftMonBounce = new THREE.PointLight(0x3b82f6, 0.45, 1.4);
-        leftMonBounce.position.set(0.65, 0.08, 0.32);
-        this.group.add(leftMonBounce);
-
-        const rightMonBounce = new THREE.PointLight(0x0ea5e9, 0.45, 1.4);
-        rightMonBounce.position.set(-0.65, 0.08, 0.25);
-        this.group.add(rightMonBounce);
-
-        const hemi = new THREE.HemisphereLight(0xe0e7ff, 0x0a0f1d, 0.48);
+        // Soft ambient hemisphere lighting to lift deep shadows naturally across room and avatar
+        const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.58);
         this.scene.add(hemi);
     }
 
@@ -599,8 +589,8 @@ export class CharacterStudioScene {
         }
 
         if (this.isCharacterLoaded && this.baseQuats) {
-            const qTmp = new THREE.Quaternion();
-            const eTmp = new THREE.Euler();
+            const qTmp = this._qTmp;
+            const eTmp = this._eTmp;
 
             const applyAdditiveEuler = (boneName, rx, ry, rz) => {
                 const bone = this.bones[boneName];
