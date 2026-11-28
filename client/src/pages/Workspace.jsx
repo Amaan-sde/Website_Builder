@@ -13,7 +13,8 @@ import {
     Check, Copy, History, X, MessageSquare, Layers, Settings,
     ArrowLeft, CheckCircle2, AlertCircle, Terminal, Globe, Search,
     PanelLeftClose, PanelLeftOpen, MousePointerClick, Palette, Type,
-    Move, UploadCloud, GitBranch
+    Move, UploadCloud, GitBranch, Undo2, Redo2, LayoutGrid, Sliders,
+    Image as ImageIcon, Link2, Trash2, EyeOff, Maximize2, Minimize2
 } from 'lucide-react';
 
 const GithubIcon = ({ className = 'w-4 h-4', ...props }) => (
@@ -45,7 +46,17 @@ const timeAgo = (date) => {
     return `${Math.floor(mins / 60)}h ago`;
 };
 
+// ==============================================================================
+// INSPECTOR & PREVIEW ISOLATION SHIELD INJECTION SCRIPT
+// - Prevents iframe from navigating to parent origin / Code2Cloud workspace
+// - Smooth scrolls anchor links (#features, #about, #pricing)
+// - Opens external links safely in parent tab
+// - Intercepts form submissions and sends payload to parent
+// - Extracts recursive DOM tree for Visual Layers tree
+// - Provides element selection, outline guides, badges, and real-time DOM mutation
+// ==============================================================================
 const INSPECTOR_INJECTION = `
+<base target="_self">
 <style id="gw-inspector-styles">
   .gw-inspector-hover {
     outline: 2px dashed #6366f1 !important;
@@ -55,7 +66,7 @@ const INSPECTOR_INJECTION = `
   .gw-inspector-selected {
     outline: 2px solid #8b5cf6 !important;
     outline-offset: -2px !important;
-    box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.3) !important;
+    box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.35) !important;
   }
   #gw-inspector-badge {
     position: fixed;
@@ -76,11 +87,141 @@ const INSPECTOR_INJECTION = `
 <div id="gw-inspector-badge"></div>
 <script id="gw-inspector-script">
 (function() {
-  let isInspectorActive = false;
+  window.__gwInspectorActive = false;
   let hoveredEl = null;
   let selectedEl = null;
   let elementIdCounter = 1;
   const badge = document.getElementById('gw-inspector-badge');
+
+  // -------------------------------------------------------------
+  // 1. PREVIEW NAVIGATION & ISOLATION SHIELD
+  // Completely prevents iframe from navigating to Code2Cloud root or opening duplicate instances!
+  // -------------------------------------------------------------
+  document.addEventListener('click', function(e) {
+    const anchor = e.target.closest('a');
+    if (!anchor) return;
+
+    if (window.__gwInspectorActive) {
+      // In Visual Inspector mode, selection takes precedence over navigation
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
+    const href = anchor.getAttribute('href') || '';
+    const target = anchor.getAttribute('target');
+
+    // Prevent default navigation to avoid reloading Code2Cloud inside iframe
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!href || href === '#' || href === 'javascript:void(0)' || href === 'javascript:;') {
+      return;
+    }
+
+    // In-page hash anchor link (#features, #pricing, etc.)
+    if (href.startsWith('#')) {
+      const targetId = href.substring(1);
+      const targetEl = document.getElementById(targetId) || document.querySelector('[name="' + targetId + '"]');
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
+
+    // External link (https://, http://, mailto:, tel:)
+    if (/^(?:https?:)?\\/\\//i.test(href) || href.startsWith('mailto:') || href.startsWith('tel:')) {
+      if (href.startsWith('mailto:') || href.startsWith('tel:')) {
+        window.parent.postMessage({ type: 'GENWEB_TOAST', message: 'Triggered link: ' + href }, '*');
+        return;
+      }
+      window.open(href, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    // Internal multi-page link (e.g. "about.html", "/contact")
+    const cleanPath = href.replace(/^\\.?\\//, '');
+    window.parent.postMessage({
+      type: 'GENWEB_PREVIEW_NAVIGATE',
+      href: cleanPath,
+      rawHref: href
+    }, '*');
+  }, true);
+
+  // Intercept form submissions
+  document.addEventListener('submit', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const form = e.target;
+    const formData = new FormData(form);
+    const dataObj = Object.fromEntries(formData.entries());
+    window.parent.postMessage({
+      type: 'GENWEB_FORM_SUBMIT',
+      formData: dataObj
+    }, '*');
+
+    const feedback = document.createElement('div');
+    feedback.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#10b981;color:#050914;font-family:system-ui,sans-serif;font-weight:700;font-size:12px;padding:8px 18px;border-radius:9999px;box-shadow:0 10px 30px rgba(0,0,0,0.6);z-index:9999999;transition:all 0.3s ease;display:flex;align-items:center;gap:6px;';
+    feedback.innerHTML = '<span>✓</span><span>Form Submitted (Preview Mode)</span>';
+    document.body.appendChild(feedback);
+    setTimeout(() => {
+      feedback.style.opacity = '0';
+      setTimeout(() => feedback.remove(), 300);
+    }, 2500);
+  }, true);
+
+  // Override window.open
+  window.open = function(url, target, features) {
+    if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+      return window.parent.open(url, '_blank', 'noopener,noreferrer');
+    }
+    console.warn('[Code2Cloud Preview] Blocked navigation popup to:', url);
+    return null;
+  };
+
+  // -------------------------------------------------------------
+  // 2. DOM TREE EXTRACTOR FOR LAYERS PANEL
+  // -------------------------------------------------------------
+  function extractDomTree() {
+    function walk(node, depth = 0) {
+      if (!node || depth > 8) return null;
+      if (node.nodeType !== 1) return null;
+      const tag = node.tagName.toLowerCase();
+      if (['script', 'style', 'noscript', 'meta', 'link'].includes(tag)) return null;
+      if (node.id === 'gw-inspector-badge' || node.id === 'compile-error-banner') return null;
+
+      if (!node.dataset.gwId) {
+        node.dataset.gwId = 'gw-el-' + (elementIdCounter++);
+      }
+
+      const gwId = node.dataset.gwId;
+      const className = typeof node.className === 'string' ? node.className.replace(/gw-inspector-[a-z]+/g, '').trim() : '';
+      const text = getDirectText(node);
+      const src = node.getAttribute('src') || '';
+      const href = node.getAttribute('href') || '';
+
+      const children = [];
+      for (let i = 0; i < node.children.length; i++) {
+        const childItem = walk(node.children[i], depth + 1);
+        if (childItem) children.push(childItem);
+      }
+
+      return {
+        gwId,
+        tagName: tag,
+        className,
+        id: node.id || '',
+        text,
+        src,
+        href,
+        children
+      };
+    }
+
+    const root = document.getElementById('root') || document.body;
+    const tree = walk(root);
+    window.parent.postMessage({ type: 'GENWEB_DOM_TREE', tree }, '*');
+  }
 
   function getUniqueSelector(el) {
     if (!el || el === document.body || el === document.documentElement) return '';
@@ -110,7 +251,10 @@ const INSPECTOR_INJECTION = `
   function positionBadge(el) {
     if (!badge || !el) return;
     const rect = el.getBoundingClientRect();
-    badge.textContent = '<' + el.tagName.toLowerCase() + '> ' + Math.round(rect.width) + '×' + Math.round(rect.height);
+    const tag = el.tagName.toLowerCase();
+    const firstCls = (typeof el.className === 'string') ? el.className.trim().split(/\\s+/).find(c => !c.startsWith('gw-')) : '';
+    const label = '<' + tag + (firstCls ? ('.' + firstCls.slice(0, 15)) : '') + '> ' + Math.round(rect.width) + '×' + Math.round(rect.height);
+    badge.textContent = label;
     badge.style.display = 'block';
     const top = Math.max(4, rect.top - 24);
     const left = Math.max(4, rect.left);
@@ -118,51 +262,18 @@ const INSPECTOR_INJECTION = `
     badge.style.left = left + 'px';
   }
 
-  document.addEventListener('mouseover', function(e) {
-    if (!isInspectorActive) return;
-    const target = e.target;
-    if (target === badge || target === document.body || target === document.documentElement) return;
-    if (hoveredEl && hoveredEl !== target) {
-      hoveredEl.classList.remove('gw-inspector-hover');
-    }
-    hoveredEl = target;
-    target.classList.add('gw-inspector-hover');
-    positionBadge(target);
-  }, true);
-
-  document.addEventListener('mouseout', function(e) {
-    if (!isInspectorActive) return;
-    if (e.target && e.target.classList) {
-      e.target.classList.remove('gw-inspector-hover');
-    }
-    if (badge && !hoveredEl) badge.style.display = 'none';
-  }, true);
-
-  document.addEventListener('click', function(e) {
-    if (!isInspectorActive) return;
-    e.preventDefault();
-    e.stopPropagation();
-
-    const target = e.target;
-    if (target === badge || target === document.body || target === document.documentElement) return;
-
-    if (selectedEl) {
-      selectedEl.classList.remove('gw-inspector-selected');
-    }
-    selectedEl = target;
-    target.classList.add('gw-inspector-selected');
-
+  function notifyElementSelected(target) {
+    if (!target) return;
     if (!target.dataset.gwId) {
       target.dataset.gwId = 'gw-el-' + (elementIdCounter++);
     }
-
     const computed = window.getComputedStyle(target);
     const text = getDirectText(target);
     const rawClass = (target.className && typeof target.className === 'string')
       ? target.className.replace(/gw-inspector-[a-z]+/g, '').trim()
       : '';
 
-    const payload = {
+    window.parent.postMessage({
       type: 'GENWEB_ELEMENT_SELECTED',
       data: {
         gwId: target.dataset.gwId,
@@ -170,6 +281,8 @@ const INSPECTOR_INJECTION = `
         text: text,
         className: rawClass,
         selector: getUniqueSelector(target),
+        src: target.getAttribute('src') || '',
+        href: target.getAttribute('href') || '',
         styles: {
           color: computed.color,
           backgroundColor: computed.backgroundColor,
@@ -182,9 +295,44 @@ const INSPECTOR_INJECTION = `
           display: computed.display
         }
       }
-    };
+    }, '*');
+  }
 
-    window.parent.postMessage(payload, '*');
+  document.addEventListener('mouseover', function(e) {
+    if (!window.__gwInspectorActive) return;
+    const target = e.target;
+    if (target === badge || target === document.body || target === document.documentElement) return;
+    if (hoveredEl && hoveredEl !== target) {
+      hoveredEl.classList.remove('gw-inspector-hover');
+    }
+    hoveredEl = target;
+    target.classList.add('gw-inspector-hover');
+    positionBadge(target);
+  }, true);
+
+  document.addEventListener('mouseout', function(e) {
+    if (!window.__gwInspectorActive) return;
+    if (e.target && e.target.classList) {
+      e.target.classList.remove('gw-inspector-hover');
+    }
+    if (badge && !hoveredEl) badge.style.display = 'none';
+  }, true);
+
+  document.addEventListener('click', function(e) {
+    if (!window.__gwInspectorActive) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const target = e.target;
+    if (target === badge || target === document.body || target === document.documentElement) return;
+
+    if (selectedEl) {
+      selectedEl.classList.remove('gw-inspector-selected');
+    }
+    selectedEl = target;
+    target.classList.add('gw-inspector-selected');
+    positionBadge(target);
+    notifyElementSelected(target);
   }, true);
 
   window.addEventListener('message', function(event) {
@@ -192,21 +340,45 @@ const INSPECTOR_INJECTION = `
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'GENWEB_TOGGLE_INSPECTOR') {
-      isInspectorActive = !!msg.active;
-      if (!isInspectorActive) {
+      window.__gwInspectorActive = !!msg.active;
+      if (!window.__gwInspectorActive) {
         if (hoveredEl) hoveredEl.classList.remove('gw-inspector-hover');
         if (selectedEl) selectedEl.classList.remove('gw-inspector-selected');
         if (badge) badge.style.display = 'none';
+      } else {
+        extractDomTree();
+      }
+    }
+
+    if (msg.type === 'GENWEB_REQUEST_DOM_TREE') {
+      extractDomTree();
+    }
+
+    if (msg.type === 'GENWEB_HOVER_ELEMENT') {
+      const el = document.querySelector('[data-gw-id="' + msg.gwId + '"]');
+      if (el) {
+        if (hoveredEl && hoveredEl !== el) hoveredEl.classList.remove('gw-inspector-hover');
+        hoveredEl = el;
+        el.classList.add('gw-inspector-hover');
+        positionBadge(el);
+      }
+    }
+
+    if (msg.type === 'GENWEB_SELECT_ELEMENT') {
+      const el = document.querySelector('[data-gw-id="' + msg.gwId + '"]');
+      if (el) {
+        if (selectedEl) selectedEl.classList.remove('gw-inspector-selected');
+        selectedEl = el;
+        el.classList.add('gw-inspector-selected');
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        positionBadge(el);
+        notifyElementSelected(el);
       }
     }
 
     if (msg.type === 'GENWEB_UPDATE_DOM') {
-      const { gwId, text, className, styles } = msg;
-      let target = null;
-      if (gwId) {
-        target = document.querySelector('[data-gw-id="' + gwId + '"]');
-      }
-      if (!target && selectedEl) target = selectedEl;
+      const { gwId, text, className, src, href, styles } = msg;
+      let target = gwId ? document.querySelector('[data-gw-id="' + gwId + '"]') : selectedEl;
       if (!target) return;
 
       if (text !== undefined && text !== null) {
@@ -218,13 +390,19 @@ const INSPECTOR_INJECTION = `
             break;
           }
         }
-        if (!updated) {
-          target.textContent = text;
-        }
+        if (!updated) target.textContent = text;
       }
 
       if (className !== undefined && className !== null) {
         target.className = className + ' gw-inspector-selected';
+      }
+
+      if (src !== undefined && src !== null && target.tagName.toLowerCase() === 'img') {
+        target.setAttribute('src', src);
+      }
+
+      if (href !== undefined && href !== null && (target.tagName.toLowerCase() === 'a' || target.hasAttribute('href'))) {
+        target.setAttribute('href', href);
       }
 
       if (styles && typeof styles === 'object') {
@@ -234,6 +412,40 @@ const INSPECTOR_INJECTION = `
       }
 
       positionBadge(target);
+      extractDomTree();
+    }
+
+    if (msg.type === 'GENWEB_DELETE_ELEMENT') {
+      const el = msg.gwId ? document.querySelector('[data-gw-id="' + msg.gwId + '"]') : selectedEl;
+      if (el && el.parentNode) {
+        el.parentNode.removeChild(el);
+        if (selectedEl === el) selectedEl = null;
+        if (badge) badge.style.display = 'none';
+        extractDomTree();
+      }
+    }
+
+    if (msg.type === 'GENWEB_DUPLICATE_ELEMENT') {
+      const el = msg.gwId ? document.querySelector('[data-gw-id="' + msg.gwId + '"]') : selectedEl;
+      if (el && el.parentNode) {
+        const clone = el.cloneNode(true);
+        delete clone.dataset.gwId;
+        clone.classList.remove('gw-inspector-selected', 'gw-inspector-hover');
+        el.parentNode.insertBefore(clone, el.nextSibling);
+        extractDomTree();
+      }
+    }
+
+    if (msg.type === 'GENWEB_TOGGLE_VISIBILITY') {
+      const el = msg.gwId ? document.querySelector('[data-gw-id="' + msg.gwId + '"]') : selectedEl;
+      if (el) {
+        if (el.style.display === 'none') {
+          el.style.display = '';
+        } else {
+          el.style.display = 'none';
+        }
+        extractDomTree();
+      }
     }
 
     if (msg.type === 'GENWEB_DESELECT') {
@@ -244,6 +456,7 @@ const INSPECTOR_INJECTION = `
   });
 
   window.parent.postMessage({ type: 'GENWEB_IFRAME_READY' }, '*');
+  setTimeout(extractDomTree, 500);
 })();
 </script>
 `;
@@ -337,6 +550,7 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${pageTitle}</title>
+  <base target="_self">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -445,7 +659,11 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
       Clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
       MapPin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
       CreditCard: '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>',
-      TrendingUp: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>'
+      TrendingUp: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+      Gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+      Award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+      Wind: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+      BatteryCharging: '<path d="m11 7-3 5h4l-3 5"/><path d="M18 11V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/><path d="M22 11v2"/>'
     };
 
     function createLucideIcon(name) {
@@ -566,6 +784,111 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
 </html>`;
 };
 
+// ==============================================================================
+// RECURSIVE LAYERS TREE NODE COMPONENT
+// ==============================================================================
+function LayerTreeNode({ node, depth = 0, selectedId, onSelect, onHover, onDelete, onDuplicate, onToggleVisibility }) {
+    const [expanded, setExpanded] = useState(true);
+
+    if (!node) return null;
+
+    const hasChildren = node.children && node.children.length > 0;
+    const isSelected = selectedId === node.gwId;
+
+    const getIconForTag = (tag) => {
+        if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'b', 'strong'].includes(tag)) return <Type className="w-3 h-3 text-cyan-400" />;
+        if (tag === 'img') return <ImageIcon className="w-3 h-3 text-emerald-400" />;
+        if (['a', 'button'].includes(tag)) return <Link2 className="w-3 h-3 text-amber-400" />;
+        if (['header', 'nav', 'footer'].includes(tag)) return <LayoutGrid className="w-3 h-3 text-purple-400" />;
+        if (['section', 'main'].includes(tag)) return <Layers className="w-3 h-3 text-indigo-400" />;
+        return <Move className="w-3 h-3 text-slate-400" />;
+    };
+
+    return (
+        <div className="select-none text-xs">
+            <div
+                onClick={() => onSelect(node.gwId)}
+                onMouseEnter={() => onHover(node.gwId)}
+                className={`group flex items-center justify-between py-1 px-2 rounded-lg cursor-pointer transition-all ${
+                    isSelected
+                        ? 'bg-indigo-600/25 text-white border border-indigo-500/50 shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                }`}
+                style={{ paddingLeft: `${Math.max(6, depth * 14)}px` }}
+            >
+                <div className="flex items-center gap-1.5 overflow-hidden">
+                    {hasChildren ? (
+                        <button
+                            onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
+                            className="p-0.5 rounded hover:bg-white/10 text-slate-500 hover:text-slate-200"
+                        >
+                            {expanded ? <ChevronDown className="w-2.5 h-2.5" /> : <ChevronRight className="w-2.5 h-2.5" />}
+                        </button>
+                    ) : (
+                        <span className="w-2.5" />
+                    )}
+
+                    <span className="shrink-0">{getIconForTag(node.tagName)}</span>
+                    <span className={`font-mono text-[11px] font-semibold ${isSelected ? 'text-indigo-300' : 'text-slate-300'}`}>
+                        &lt;{node.tagName}&gt;
+                    </span>
+                    {node.text && (
+                        <span className="truncate text-[10px] text-slate-500 italic max-w-[90px]">
+                            "{node.text}"
+                        </span>
+                    )}
+                </div>
+
+                {/* Node Quick Action Hover Buttons */}
+                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onToggleVisibility(node.gwId); }}
+                        title="Toggle Visibility"
+                        className="p-1 rounded text-slate-500 hover:text-slate-200 hover:bg-white/10"
+                    >
+                        <EyeOff className="w-2.5 h-2.5" />
+                    </button>
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onDuplicate(node.gwId); }}
+                        title="Duplicate Element"
+                        className="p-1 rounded text-slate-500 hover:text-slate-200 hover:bg-white/10"
+                    >
+                        <Copy className="w-2.5 h-2.5" />
+                    </button>
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onDelete(node.gwId); }}
+                        title="Delete Element"
+                        className="p-1 rounded text-rose-400 hover:text-rose-200 hover:bg-rose-500/20"
+                    >
+                        <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                </div>
+            </div>
+
+            {hasChildren && expanded && (
+                <div className="border-l border-white/[0.06] ml-2">
+                    {node.children.map((child, idx) => (
+                        <LayerTreeNode
+                            key={child.gwId || idx}
+                            node={child}
+                            depth={depth + 1}
+                            selectedId={selectedId}
+                            onSelect={onSelect}
+                            onHover={onHover}
+                            onDelete={onDelete}
+                            onDuplicate={onDuplicate}
+                            onToggleVisibility={onToggleVisibility}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ==============================================================================
+// MAIN WORKSPACE COMPONENT
+// ==============================================================================
 export default function Workspace() {
     const { projectId } = useParams();
     const navigate = useNavigate();
@@ -582,8 +905,8 @@ export default function Workspace() {
     const [saving, setSaving] = useState(false);
     const [viewport, setViewport] = useState('desktop');
     const [viewMode, setViewMode] = useState(VIEW_MODE.SPLIT);
-    const [showAiChat, setShowAiChat] = useState(true);
-    const [showFileTree, setShowFileTree] = useState(true);
+    const [showLeftSidebar, setShowLeftSidebar] = useState(true);
+    const [leftSidebarTab, setLeftSidebarTab] = useState('assistant'); // 'assistant' | 'explorer' | 'layers'
     const [messages, setMessages] = useState([]);
     const [chatInput, setChatInput] = useState('');
     const [generating, setGenerating] = useState(false);
@@ -597,30 +920,36 @@ export default function Workspace() {
     const [showPublishModal, setShowPublishModal] = useState(false);
     const [previewKey, setPreviewKey] = useState(1);
 
-    const chatEndRef = useRef(null);
-    const editorRef = useRef(null);
-    const autoSaveTimer = useRef(null);
-    const generationTriggered = useRef(false);
+    // Undo / Redo History Stack
+    const [historyStack, setHistoryStack] = useState([]);
+    const [redoStack, setRedoStack] = useState([]);
 
-    // Visual DOM Inspector States
+    // Visual DOM Inspector & Layers State
     const [isInspectorActive, setIsInspectorActive] = useState(false);
     const [selectedElement, setSelectedElement] = useState(null);
     const [origElemData, setOrigElemData] = useState(null);
     const [customClassInput, setCustomClassInput] = useState('');
-    const iframeRef = useRef(null);
-    const visualAutoSaveTimer = useRef(null);
+    const [domTree, setDomTree] = useState(null);
+    const [activeInspectorTab, setActiveInspectorTab] = useState('layout'); // 'layout' | 'typography' | 'appearance' | 'media' | 'actions'
 
-    // GitHub Bidirectional Integration States
+    // GitHub Integration State
     const [showGithubModal, setShowGithubModal] = useState(false);
     const [githubTab, setGithubTab] = useState('push');
     const [githubToken, setGithubToken] = useState(() => localStorage.getItem('genweb_gh_token') || '');
     const [githubRepoName, setGithubRepoName] = useState('');
     const [githubBranch, setGithubBranch] = useState('main');
-    const [githubCommitMsg, setGithubCommitMsg] = useState('feat: update website components via GenWeb AI');
+    const [githubCommitMsg, setGithubCommitMsg] = useState('feat: update website components via Code2Cloud');
     const [githubImportUrl, setGithubImportUrl] = useState('');
     const [githubPushing, setGithubPushing] = useState(false);
     const [githubPushResult, setGithubPushResult] = useState(null);
     const [githubImporting, setGithubImporting] = useState(false);
+
+    const chatEndRef = useRef(null);
+    const editorRef = useRef(null);
+    const autoSaveTimer = useRef(null);
+    const visualAutoSaveTimer = useRef(null);
+    const iframeRef = useRef(null);
+    const generationTriggered = useRef(false);
 
     const serverUrl = getBaseServerUrl();
 
@@ -628,7 +957,6 @@ export default function Workspace() {
         return bundlePreviewHtml(fileContents, project?.framework);
     }, [fileContents, project?.framework]);
 
-    // Choose default active file: for React, prefer src/App.jsx over index.html!
     const selectOptimalActiveFile = useCallback((fileList, currentActive) => {
         if (currentActive && fileList.some(f => f.path === currentActive.path)) {
             return currentActive;
@@ -642,217 +970,113 @@ export default function Workspace() {
         return fileList[0] || null;
     }, []);
 
+    // -------------------------------------------------------------
+    // SNAPSHOT / UNDO / REDO MANAGERS
+    // -------------------------------------------------------------
+    const pushHistorySnapshot = useCallback((oldSnapshot) => {
+        setHistoryStack(prev => [...prev.slice(-30), oldSnapshot]);
+        setRedoStack([]);
+    }, []);
+
+    const handleUndo = useCallback(() => {
+        if (historyStack.length === 0) return;
+        const prevSnapshot = historyStack[historyStack.length - 1];
+        setHistoryStack(prev => prev.slice(0, -1));
+        setRedoStack(prev => [...prev, fileContents]);
+        setFileContents(prevSnapshot);
+        if (activeFile && prevSnapshot[activeFile.path] !== undefined) {
+            setFileContent(prevSnapshot[activeFile.path]);
+        }
+        setUnsaved(true);
+        triggerVisualAutoSave(activeFile?.path || 'src/App.jsx', prevSnapshot[activeFile?.path || 'src/App.jsx']);
+        toast('Action undone', { icon: '↩️', duration: 1500 });
+    }, [historyStack, fileContents, activeFile]);
+
+    const handleRedo = useCallback(() => {
+        if (redoStack.length === 0) return;
+        const nextSnapshot = redoStack[redoStack.length - 1];
+        setRedoStack(prev => prev.slice(0, -1));
+        setHistoryStack(prev => [...prev, fileContents]);
+        setFileContents(nextSnapshot);
+        if (activeFile && nextSnapshot[activeFile.path] !== undefined) {
+            setFileContent(nextSnapshot[activeFile.path]);
+        }
+        setUnsaved(true);
+        triggerVisualAutoSave(activeFile?.path || 'src/App.jsx', nextSnapshot[activeFile?.path || 'src/App.jsx']);
+        toast('Action redone', { icon: '↪️', duration: 1500 });
+    }, [redoStack, fileContents, activeFile]);
+
+    // Global Keyboard Shortcuts (Undo/Redo, Save)
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                handleUndo();
+            } else if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) {
+                e.preventDefault();
+                handleRedo();
+            } else if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+                e.preventDefault();
+                handleManualSave();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [handleUndo, handleRedo]);
+
+    // -------------------------------------------------------------
+    // LOAD PROJECT DATA
+    // -------------------------------------------------------------
     const loadProject = useCallback(async () => {
         try {
             setLoadingProject(true);
-            const [projRes, filesRes, convRes] = await Promise.all([
-                api.get(`/api/projects/${projectId}`),
-                api.get(`/api/projects/${projectId}/files`),
-                api.get(`/api/generate/conversation/${projectId}`)
-            ]);
-            setProject(projRes.data);
-            const currentFiles = filesRes.data || [];
-            setFiles(currentFiles);
+            const { data } = await api.get(`/api/projects/${projectId}`);
+            setProject(data.project);
 
-            const msgs = convRes.data?.messages || [];
-            setMessages(msgs.filter(m => m.role !== 'system').map(m => ({
-                role: m.role,
-                content: m.content,
-                filesChanged: m.filesChanged
-            })));
+            const fileList = data.files || [];
+            setFiles(fileList);
 
-            if (currentFiles.length > 0) {
-                const contentsRes = await Promise.all(
-                    currentFiles.map(f => api.get(`/api/projects/${projectId}/files/content`, { params: { path: f.path } }))
-                );
-                const map = {};
-                currentFiles.forEach((f, idx) => {
-                    map[f.path] = contentsRes[idx].data?.content || '';
-                });
-                setFileContents(map);
+            const contentsMap = {};
+            fileList.forEach(f => {
+                contentsMap[f.path] = f.content || '';
+            });
+            setFileContents(contentsMap);
 
-                const defaultFile = selectOptimalActiveFile(currentFiles, null);
-                if (defaultFile) {
-                    setActiveFile(defaultFile);
-                    setFileContent(map[defaultFile.path] || '');
-                    setOpenTabs([defaultFile.path]);
-                }
+            const targetFile = selectOptimalActiveFile(fileList, activeFile);
+            if (targetFile) {
+                setActiveFile(targetFile);
+                setFileContent(contentsMap[targetFile.path] || targetFile.content || '');
+                setOpenTabs(prev => prev.includes(targetFile.path) ? prev : [...prev, targetFile.path]);
             }
         } catch (err) {
-            if (err.response?.status === 404) {
-                toast.error('Project not found');
-                navigate('/dashboard');
-            }
+            toast.error(err.response?.data?.message || 'Failed to load project');
+            navigate('/dashboard');
         } finally {
             setLoadingProject(false);
         }
-    }, [projectId, navigate, selectOptimalActiveFile]);
+    }, [projectId, selectOptimalActiveFile, navigate, activeFile]);
 
     useEffect(() => {
         loadProject();
-    }, [loadProject]);
+    }, [projectId]);
 
-    useEffect(() => {
-        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages, generationStatus]);
-
-    // Live AI Generation Pipeline (SSE)
-    const runGenerationStream = useCallback(async (promptText, frameworkType) => {
-        setGenerating(true);
-        setGenerationStep(1);
-        setGenerationStatus('Analyzing prompt & architecture requirements...');
-
-        // Add to chat immediately
-        setMessages(prev => [
-            ...prev,
-            { role: 'user', content: promptText },
-            { role: 'assistant', content: 'Crafting your application architecture...', thinking: true }
-        ]);
-
-        try {
-            const token = localStorage.getItem('token');
-            const headers = { 'Content-Type': 'application/json' };
-            if (token) headers['Authorization'] = `Bearer ${token}`;
-
-            const res = await fetch(`${serverUrl}/api/generate/website`, {
-                method: 'POST',
-                headers,
-                credentials: 'include',
-                body: JSON.stringify({
-                    prompt: promptText,
-                    projectId,
-                    framework: frameworkType || project?.framework || 'react'
-                })
-            });
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({ message: 'Generation failed' }));
-                throw new Error(err.message || 'Generation failed');
-            }
-
-            const reader = res.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            let finalSummary = '';
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const parts = buffer.split('\n\n');
-                buffer = parts.pop();
-
-                for (const part of parts) {
-                    const lines = part.split('\n');
-                    let event = 'message';
-                    let data = '';
-                    for (const line of lines) {
-                        if (line.startsWith('event: ')) event = line.slice(7);
-                        if (line.startsWith('data: ')) data = line.slice(6);
-                    }
-                    if (!data) continue;
-
-                    try {
-                        const parsed = JSON.parse(data);
-                        if (event === 'status') {
-                            setGenerationStatus(parsed.message || 'Synthesizing application...');
-                            if (parsed.step) setGenerationStep(parsed.step);
-                        } else if (event === 'file') {
-                            // File arrived live!
-                            setStreamingFile(parsed.path);
-                            setFileContents(prev => ({ ...prev, [parsed.path]: parsed.content }));
-                            setFiles(prev => {
-                                if (prev.some(f => f.path === parsed.path)) return prev;
-                                return [...prev, { path: parsed.path, language: parsed.language, sizeBytes: parsed.sizeBytes }];
-                            });
-
-                            // If this is App.jsx or active file, update editor view immediately!
-                            if (parsed.path === 'src/App.jsx' || !activeFile) {
-                                setActiveFile({ path: parsed.path, language: parsed.language });
-                                setFileContent(parsed.content);
-                                setOpenTabs(prev => prev.includes(parsed.path) ? prev : [...prev, parsed.path]);
-                            }
-                        } else if (event === 'complete') {
-                            finalSummary = parsed.summary;
-                            if (parsed.projectName) {
-                                setProject(p => ({ ...p, name: parsed.projectName, framework: parsed.framework || p?.framework }));
-                            }
-                            if (parsed.files && parsed.files.length > 0) {
-                                const newMap = {};
-                                parsed.files.forEach(f => { newMap[f.path] = f.content; });
-                                setFileContents(newMap);
-                                setFiles(parsed.files.map(f => ({ path: f.path, language: f.language, sizeBytes: f.sizeBytes })));
-
-                                const optimal = selectOptimalActiveFile(parsed.files, null);
-                                if (optimal) {
-                                    setActiveFile(optimal);
-                                    setFileContent(newMap[optimal.path] || '');
-                                    setOpenTabs(prev => prev.includes(optimal.path) ? prev : [optimal.path, ...prev]);
-                                }
-                            }
-                        } else if (event === 'error') {
-                            throw new Error(parsed.message);
-                        }
-                    } catch (parseErr) {
-                        if (parseErr.message && !parseErr.message.includes('JSON')) throw parseErr;
-                    }
-                }
-            }
-
-            setMessages(prev => prev.map((m, i) =>
-                i === prev.length - 1 && m.thinking
-                    ? { role: 'assistant', content: finalSummary || 'Website generated successfully!' }
-                    : m
-            ));
-
-            setGenerationStep(4);
-            setGenerationStatus('Website ready! Live preview compiled.');
-            setPreviewKey(k => k + 1);
-            toast.success('Website generated successfully!');
-        } catch (err) {
-            toast.error(err.message || 'Generation failed');
-            setMessages(prev => prev.map((m, i) =>
-                i === prev.length - 1 && m.thinking
-                    ? { role: 'assistant', content: 'Generation failed: ' + err.message, error: true }
-                    : m
-            ));
-        } finally {
-            setGenerating(false);
-            setStreamingFile(null);
-            setTimeout(() => setGenerationStatus(''), 4000);
+    const openFile = (file) => {
+        if (!openTabs.includes(file.path)) {
+            setOpenTabs(prev => [...prev, file.path]);
         }
-    }, [projectId, project?.framework, activeFile, selectOptimalActiveFile, serverUrl]);
-
-    // Handle auto-generate when triggered from Dashboard or Home
-    useEffect(() => {
-        if (!loadingProject && location.state?.autoGenerate && location.state?.prompt && !generationTriggered.current) {
-            generationTriggered.current = true;
-            const promptText = location.state.prompt;
-            const frameworkType = location.state.framework || 'react';
-            window.history.replaceState({}, '');
-            runGenerationStream(promptText, frameworkType);
-        }
-    }, [loadingProject, location.state, runGenerationStream]);
-
-    const openFile = (fileRef) => {
-        setActiveFile(fileRef);
-        setFileContent(fileContents[fileRef.path] || '');
-        setUnsaved(false);
-        if (!openTabs.includes(fileRef.path)) {
-            setOpenTabs(prev => [...prev, fileRef.path]);
-        }
+        setActiveFile(file);
+        setFileContent(fileContents[file.path] !== undefined ? fileContents[file.path] : file.content || '');
     };
 
     const closeTab = (path, e) => {
         e?.stopPropagation();
-        const nextTabs = openTabs.filter(t => t !== path);
+        const nextTabs = openTabs.filter(p => p !== path);
         setOpenTabs(nextTabs);
         if (activeFile?.path === path) {
             if (nextTabs.length > 0) {
                 const nextPath = nextTabs[nextTabs.length - 1];
                 const nextFile = files.find(f => f.path === nextPath) || { path: nextPath };
-                setActiveFile(nextFile);
-                setFileContent(fileContents[nextPath] || '');
+                openFile(nextFile);
             } else {
                 setActiveFile(null);
                 setFileContent('');
@@ -860,47 +1084,43 @@ export default function Workspace() {
         }
     };
 
-    const refreshPreview = useCallback(async () => {
-        try {
-            const { data: filesData } = await api.get(`/api/projects/${projectId}/files`);
-            setFiles(filesData);
-            const contentsRes = await Promise.all(
-                filesData.map(f => api.get(`/api/projects/${projectId}/files/content`, { params: { path: f.path } }))
-            );
-            const map = {};
-            filesData.forEach((f, i) => { map[f.path] = contentsRes[i].data?.content || ''; });
-            setFileContents(map);
-            if (activeFile && map[activeFile.path]) {
-                setFileContent(map[activeFile.path]);
-            }
-            setPreviewKey(k => k + 1);
-            toast.success('Preview reloaded');
-        } catch {
-            toast.error('Failed to reload preview');
-        }
-    }, [projectId, activeFile]);
-
     const handleEditorChange = (value) => {
-        const val = value || '';
-        setFileContent(val);
+        setFileContent(value);
         setUnsaved(true);
         if (activeFile) {
-            setFileContents(prev => ({ ...prev, [activeFile.path]: val }));
+            setFileContents(prev => ({
+                ...prev,
+                [activeFile.path]: value
+            }));
+
+            clearTimeout(autoSaveTimer.current);
+            autoSaveTimer.current = setTimeout(async () => {
+                try {
+                    setSaving(true);
+                    await api.put(`/api/projects/${projectId}/files`, {
+                        path: activeFile.path,
+                        content: value
+                    });
+                    setUnsaved(false);
+                } catch (err) {
+                    console.error('Auto-save error:', err);
+                } finally {
+                    setSaving(false);
+                }
+            }, 1000);
         }
-        clearTimeout(autoSaveTimer.current);
-        autoSaveTimer.current = setTimeout(() => saveFile(val), 1800);
     };
 
-    const saveFile = async (content) => {
+    const handleManualSave = async () => {
         if (!activeFile) return;
         try {
             setSaving(true);
-            const textToSave = content !== undefined ? content : fileContent;
             await api.put(`/api/projects/${projectId}/files`, {
                 path: activeFile.path,
-                content: textToSave
+                content: fileContent
             });
             setUnsaved(false);
+            toast.success('File saved');
         } catch {
             toast.error('Save failed');
         } finally {
@@ -908,92 +1128,272 @@ export default function Workspace() {
         }
     };
 
-    const handleManualSave = async () => {
-        clearTimeout(autoSaveTimer.current);
-        await saveFile();
-        toast.success('Saved');
+    const refreshPreview = () => {
+        setPreviewKey(k => k + 1);
+        toast.success('Preview refreshed');
     };
 
-    const handleKeyDown = (e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key === 's') {
-            e.preventDefault();
-            handleManualSave();
+    // -------------------------------------------------------------
+    // VISUAL EDITOR & INSPECTOR CONTROLLERS
+    // -------------------------------------------------------------
+    const triggerVisualAutoSave = useCallback((targetPath, newContent) => {
+        clearTimeout(visualAutoSaveTimer.current);
+        visualAutoSaveTimer.current = setTimeout(async () => {
+            try {
+                await api.put(`/api/projects/${projectId}/files`, {
+                    path: targetPath,
+                    content: newContent
+                });
+                setUnsaved(false);
+            } catch (err) {
+                console.error('Visual editor auto-save error:', err);
+            }
+        }, 800);
+    }, [projectId]);
+
+    const updateSelectedElementText = (newText) => {
+        if (!selectedElement) return;
+
+        iframeRef.current?.contentWindow?.postMessage({
+            type: 'GENWEB_UPDATE_DOM',
+            gwId: selectedElement.gwId,
+            text: newText
+        }, '*');
+
+        const oldText = origElemData?.text;
+        if (oldText && oldText !== newText) {
+            const targetPath = (activeFile && fileContents[activeFile.path]?.includes(oldText))
+                ? activeFile.path
+                : (Object.keys(fileContents).find(p => p.endsWith('.jsx') && fileContents[p]?.includes(oldText)) ||
+                   Object.keys(fileContents).find(p => fileContents[p]?.includes(oldText)));
+
+            if (targetPath && fileContents[targetPath]) {
+                pushHistorySnapshot({ ...fileContents });
+                const currentCode = fileContents[targetPath];
+                const updatedCode = currentCode.replace(oldText, newText);
+                setFileContents(prev => ({ ...prev, [targetPath]: updatedCode }));
+                if (activeFile?.path === targetPath) {
+                    setFileContent(updatedCode);
+                }
+                setUnsaved(true);
+                triggerVisualAutoSave(targetPath, updatedCode);
+            }
         }
+
+        setSelectedElement(prev => ({ ...prev, text: newText }));
+        setOrigElemData(prev => ({ ...prev, text: newText }));
     };
 
+    const updateSelectedElementClasses = (newClasses) => {
+        if (!selectedElement) return;
+
+        iframeRef.current?.contentWindow?.postMessage({
+            type: 'GENWEB_UPDATE_DOM',
+            gwId: selectedElement.gwId,
+            className: newClasses
+        }, '*');
+
+        const oldClasses = origElemData?.className;
+        if (oldClasses !== undefined && oldClasses !== newClasses) {
+            const targetPath = (activeFile && oldClasses && fileContents[activeFile.path]?.includes(oldClasses))
+                ? activeFile.path
+                : (Object.keys(fileContents).find(p => oldClasses && p.endsWith('.jsx') && fileContents[p]?.includes(oldClasses)) ||
+                   Object.keys(fileContents).find(p => oldClasses && fileContents[p]?.includes(oldClasses)));
+
+            if (targetPath && fileContents[targetPath]) {
+                pushHistorySnapshot({ ...fileContents });
+                const currentCode = fileContents[targetPath];
+                const updatedCode = currentCode.replace(oldClasses, newClasses);
+                setFileContents(prev => ({ ...prev, [targetPath]: updatedCode }));
+                if (activeFile?.path === targetPath) {
+                    setFileContent(updatedCode);
+                }
+                setUnsaved(true);
+                triggerVisualAutoSave(targetPath, updatedCode);
+            }
+        }
+
+        setSelectedElement(prev => ({ ...prev, className: newClasses }));
+        setOrigElemData(prev => ({ ...prev, className: newClasses }));
+        setCustomClassInput(newClasses);
+    };
+
+    const applyTailwindStyle = (regex, newClass) => {
+        let classes = (selectedElement?.className || '').split(/\s+/).filter(Boolean);
+        classes = classes.filter(c => !regex.test(c));
+        if (newClass) classes.push(newClass);
+        updateSelectedElementClasses(classes.join(' '));
+    };
+
+    const updateSelectedElementAttribute = (attr, newVal) => {
+        if (!selectedElement) return;
+
+        iframeRef.current?.contentWindow?.postMessage({
+            type: 'GENWEB_UPDATE_DOM',
+            gwId: selectedElement.gwId,
+            [attr]: newVal
+        }, '*');
+
+        const oldVal = selectedElement[attr];
+        if (oldVal && oldVal !== newVal) {
+            const targetPath = (activeFile && fileContents[activeFile.path]?.includes(oldVal))
+                ? activeFile.path
+                : (Object.keys(fileContents).find(p => p.endsWith('.jsx') && fileContents[p]?.includes(oldVal)) ||
+                   Object.keys(fileContents).find(p => fileContents[p]?.includes(oldVal)));
+
+            if (targetPath && fileContents[targetPath]) {
+                pushHistorySnapshot({ ...fileContents });
+                const currentCode = fileContents[targetPath];
+                const updatedCode = currentCode.replace(oldVal, newVal);
+                setFileContents(prev => ({ ...prev, [targetPath]: updatedCode }));
+                if (activeFile?.path === targetPath) {
+                    setFileContent(updatedCode);
+                }
+                setUnsaved(true);
+                triggerVisualAutoSave(targetPath, updatedCode);
+            }
+        }
+
+        setSelectedElement(prev => ({ ...prev, [attr]: newVal }));
+    };
+
+    // Iframe message bridge & Preview Shield handler
+    useEffect(() => {
+        const handleMessage = (e) => {
+            if (!e.data || typeof e.data !== 'object') return;
+
+            if (e.data.type === 'GENWEB_IFRAME_READY') {
+                if (isInspectorActive) {
+                    iframeRef.current?.contentWindow?.postMessage({
+                        type: 'GENWEB_TOGGLE_INSPECTOR',
+                        active: true
+                    }, '*');
+                }
+                iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_REQUEST_DOM_TREE' }, '*');
+            }
+
+            if (e.data.type === 'GENWEB_DOM_TREE') {
+                setDomTree(e.data.tree);
+            }
+
+            if (e.data.type === 'GENWEB_ELEMENT_SELECTED') {
+                setSelectedElement(e.data.data);
+                setOrigElemData(e.data.data);
+                setCustomClassInput(e.data.data.className || '');
+            }
+
+            // Preview Shield: Safe Internal Navigation
+            if (e.data.type === 'GENWEB_PREVIEW_NAVIGATE') {
+                const targetPage = e.data.href;
+                const matched = files.find(f => f.path.toLowerCase() === targetPage.toLowerCase() || f.path.toLowerCase().endsWith('/' + targetPage.toLowerCase()));
+                if (matched) {
+                    openFile(matched);
+                    toast.success(`Navigating to ${matched.path} in editor`, { icon: '📄' });
+                } else {
+                    toast(`Navigation: ${e.data.rawHref} (simulated internal route)`, { icon: '🔗' });
+                }
+            }
+
+            // Preview Shield: Form Interception
+            if (e.data.type === 'GENWEB_FORM_SUBMIT') {
+                toast.success('Form submitted in preview! (Inputs captured)', { icon: '📨' });
+            }
+
+            if (e.data.type === 'GENWEB_TOAST') {
+                toast(e.data.message, { icon: 'ℹ️' });
+            }
+        };
+
+        window.addEventListener('message', handleMessage);
+        return () => window.removeEventListener('message', handleMessage);
+    }, [isInspectorActive, files]);
+
+    useEffect(() => {
+        iframeRef.current?.contentWindow?.postMessage({
+            type: 'GENWEB_TOGGLE_INSPECTOR',
+            active: isInspectorActive
+        }, '*');
+        if (!isInspectorActive) {
+            setSelectedElement(null);
+            setOrigElemData(null);
+        } else {
+            setLeftSidebarTab('layers');
+        }
+    }, [isInspectorActive]);
+
+    // -------------------------------------------------------------
+    // AI ASSISTANT CHAT HANDLER
+    // -------------------------------------------------------------
     const handleSendChat = async (e) => {
         e?.preventDefault();
-        const text = chatInput.trim();
-        if (!text || generating) return;
+        const prompt = chatInput.trim();
+        if (!prompt || generating) return;
 
+        const userMessage = { role: 'user', content: prompt };
+        setMessages(prev => [...prev, userMessage]);
         setChatInput('');
         setGenerating(true);
-        setGenerationStatus('Analyzing request & editing components...');
+        setGenerationStep(0);
+        setGenerationStatus('Analyzing request & code components...');
 
-        const userMsg = { role: 'user', content: text };
-        setMessages(prev => [...prev, userMsg, { role: 'assistant', content: 'Applying modifications...', thinking: true }]);
+        const assistantMessage = { role: 'assistant', content: '', thinking: true };
+        setMessages(prev => [...prev, assistantMessage]);
 
         try {
             const token = localStorage.getItem('token');
-            const headers = { 'Content-Type': 'application/json' };
-            if (token) headers['Authorization'] = `Bearer ${token}`;
-
             const res = await fetch(`${serverUrl}/api/generate/chat`, {
                 method: 'POST',
-                headers,
-                credentials: 'include',
-                body: JSON.stringify({ prompt: text, projectId })
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    projectId,
+                    prompt
+                })
             });
 
             if (!res.ok) {
-                const err = await res.json().catch(() => ({ message: 'Request failed' }));
-                throw new Error(err.message || 'Request failed');
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.message || 'Chat generation failed');
             }
 
             const reader = res.body.getReader();
             const decoder = new TextDecoder();
-            let buffer = '';
             let finalSummary = '';
             let changedFiles = [];
 
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const parts = buffer.split('\n\n');
-                buffer = parts.pop();
 
-                for (const part of parts) {
-                    const lines = part.split('\n');
-                    let event = 'message';
-                    let data = '';
-                    for (const line of lines) {
-                        if (line.startsWith('event: ')) event = line.slice(7);
-                        if (line.startsWith('data: ')) data = line.slice(6);
-                    }
-                    if (!data) continue;
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                    if (!line.startsWith('data: ')) continue;
+                    const jsonStr = line.slice(6).trim();
+                    if (!jsonStr) continue;
 
                     try {
-                        const parsed = JSON.parse(data);
+                        const parsed = JSON.parse(jsonStr);
+                        const { event, data } = parsed;
+
                         if (event === 'status') {
-                            setGenerationStatus(parsed.message);
-                        } else if (event === 'file') {
-                            setStreamingFile(parsed.path);
-                            if (parsed.operation === 'delete') {
-                                setFileContents(prev => {
-                                    const next = { ...prev };
-                                    delete next[parsed.path];
-                                    return next;
-                                });
-                                setFiles(prev => prev.filter(f => f.path !== parsed.path));
-                            } else {
-                                setFileContents(prev => ({ ...prev, [parsed.path]: parsed.content }));
-                                setFiles(prev => {
-                                    if (prev.some(f => f.path === parsed.path)) return prev;
-                                    return [...prev, { path: parsed.path, language: parsed.language, sizeBytes: parsed.sizeBytes }];
-                                });
-                                if (activeFile?.path === parsed.path) {
-                                    setFileContent(parsed.content);
+                            setGenerationStatus(parsed.status || '');
+                            if (parsed.step) setGenerationStep(parsed.step);
+                        } else if (event === 'file_writing') {
+                            setStreamingFile(parsed.file?.path);
+                        } else if (event === 'file_saved') {
+                            const f = parsed.file;
+                            if (f && f.path) {
+                                pushHistorySnapshot({ ...fileContents });
+                                setFileContents(prev => ({
+                                    ...prev,
+                                    [f.path]: f.content
+                                }));
+                                if (activeFile?.path === f.path) {
+                                    setFileContent(f.content);
                                 }
                             }
                         } else if (event === 'complete') {
@@ -1010,7 +1410,7 @@ export default function Workspace() {
 
             setMessages(prev => prev.map((m, i) =>
                 i === prev.length - 1 && m.thinking
-                    ? { role: 'assistant', content: finalSummary || 'Changes applied.', filesChanged }
+                    ? { role: 'assistant', content: finalSummary || 'Changes applied successfully.', filesChanged }
                     : m
             ));
 
@@ -1121,142 +1521,10 @@ export default function Workspace() {
         }
     };
 
-    useEffect(() => {
-        if (project?.name && !githubRepoName) {
-            setGithubRepoName(project.name.toLowerCase().replace(/[^a-z0-9_-]/g, '-'));
-        }
-    }, [project?.name, githubRepoName]);
-
-    useEffect(() => {
-        iframeRef.current?.contentWindow?.postMessage({
-            type: 'GENWEB_TOGGLE_INSPECTOR',
-            active: isInspectorActive
-        }, '*');
-        if (!isInspectorActive) {
-            setSelectedElement(null);
-            setOrigElemData(null);
-        }
-    }, [isInspectorActive]);
-
-    useEffect(() => {
-        const handleMessage = (e) => {
-            if (!e.data || typeof e.data !== 'object') return;
-            if (e.data.type === 'GENWEB_IFRAME_READY') {
-                if (isInspectorActive) {
-                    iframeRef.current?.contentWindow?.postMessage({
-                        type: 'GENWEB_TOGGLE_INSPECTOR',
-                        active: true
-                    }, '*');
-                }
-            }
-            if (e.data.type === 'GENWEB_ELEMENT_SELECTED') {
-                setSelectedElement(e.data.data);
-                setOrigElemData({
-                    text: e.data.data.text,
-                    className: e.data.data.className
-                });
-                setCustomClassInput(e.data.data.className || '');
-            }
-        };
-        window.addEventListener('message', handleMessage);
-        return () => window.removeEventListener('message', handleMessage);
-    }, [isInspectorActive]);
-
-    const triggerVisualAutoSave = useCallback((targetPath, newContent) => {
-        clearTimeout(visualAutoSaveTimer.current);
-        visualAutoSaveTimer.current = setTimeout(async () => {
-            try {
-                await api.put(`/api/projects/${projectId}/files`, {
-                    path: targetPath,
-                    content: newContent
-                });
-                setUnsaved(false);
-            } catch (err) {
-                console.error('Visual editor auto-save error:', err);
-            }
-        }, 800);
-    }, [projectId]);
-
-    const updateSelectedElementText = (newText) => {
-        if (!selectedElement) return;
-
-        iframeRef.current?.contentWindow?.postMessage({
-            type: 'GENWEB_UPDATE_DOM',
-            gwId: selectedElement.gwId,
-            text: newText
-        }, '*');
-
-        const oldText = origElemData?.text;
-        if (oldText && oldText !== newText) {
-            const targetPath = (activeFile && fileContents[activeFile.path]?.includes(oldText))
-                ? activeFile.path
-                : (Object.keys(fileContents).find(p => p.endsWith('.jsx') && fileContents[p]?.includes(oldText)) ||
-                   Object.keys(fileContents).find(p => fileContents[p]?.includes(oldText)));
-
-            if (targetPath && fileContents[targetPath]) {
-                const currentCode = fileContents[targetPath];
-                const updatedCode = currentCode.replace(oldText, newText);
-                setFileContents(prev => ({ ...prev, [targetPath]: updatedCode }));
-                if (activeFile?.path === targetPath) {
-                    setFileContent(updatedCode);
-                }
-                setUnsaved(true);
-                triggerVisualAutoSave(targetPath, updatedCode);
-            }
-        }
-
-        setSelectedElement(prev => ({ ...prev, text: newText }));
-        setOrigElemData(prev => ({ ...prev, text: newText }));
-    };
-
-    const updateSelectedElementClasses = (newClasses) => {
-        if (!selectedElement) return;
-
-        iframeRef.current?.contentWindow?.postMessage({
-            type: 'GENWEB_UPDATE_DOM',
-            gwId: selectedElement.gwId,
-            className: newClasses
-        }, '*');
-
-        const oldClasses = origElemData?.className;
-        if (oldClasses !== undefined && oldClasses !== newClasses) {
-            const targetPath = (activeFile && oldClasses && fileContents[activeFile.path]?.includes(oldClasses))
-                ? activeFile.path
-                : (Object.keys(fileContents).find(p => oldClasses && p.endsWith('.jsx') && fileContents[p]?.includes(oldClasses)) ||
-                   Object.keys(fileContents).find(p => oldClasses && fileContents[p]?.includes(oldClasses)));
-
-            if (targetPath && fileContents[targetPath]) {
-                const currentCode = fileContents[targetPath];
-                const updatedCode = currentCode.replace(oldClasses, newClasses);
-                setFileContents(prev => ({ ...prev, [targetPath]: updatedCode }));
-                if (activeFile?.path === targetPath) {
-                    setFileContent(updatedCode);
-                }
-                setUnsaved(true);
-                triggerVisualAutoSave(targetPath, updatedCode);
-            }
-        }
-
-        setSelectedElement(prev => ({ ...prev, className: newClasses }));
-        setOrigElemData(prev => ({ ...prev, className: newClasses }));
-        setCustomClassInput(newClasses);
-    };
-
-    const applyTailwindStyle = (regex, newClass) => {
-        let classes = (selectedElement?.className || '').split(/\s+/).filter(Boolean);
-        classes = classes.filter(c => !regex.test(c));
-        if (newClass) classes.push(newClass);
-        updateSelectedElementClasses(classes.join(' '));
-    };
-
     const handleGithubPush = async (e) => {
         e?.preventDefault();
-        if (!githubToken.trim()) {
-            return toast.error('Please enter your GitHub Personal Access Token');
-        }
-        if (!githubRepoName.trim()) {
-            return toast.error('Please enter a repository name');
-        }
+        if (!githubToken.trim()) return toast.error('Please enter your GitHub Personal Access Token');
+        if (!githubRepoName.trim()) return toast.error('Please enter a repository name');
 
         try {
             setGithubPushing(true);
@@ -1267,13 +1535,13 @@ export default function Workspace() {
                 token: githubToken.trim(),
                 repoName: githubRepoName.trim(),
                 branch: githubBranch.trim() || 'main',
-                commitMessage: githubCommitMsg.trim() || 'feat: update website components via GenWeb AI'
+                commitMessage: githubCommitMsg.trim() || 'feat: update website components via Code2Cloud'
             });
 
             setGithubPushResult(data);
-            toast.success('Successfully pushed to GitHub!');
+            toast.success('Committed & pushed to GitHub!');
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to push to GitHub');
+            toast.error(err.response?.data?.message || 'GitHub push failed');
         } finally {
             setGithubPushing(false);
         }
@@ -1281,49 +1549,33 @@ export default function Workspace() {
 
     const handleGithubImport = async (e) => {
         e?.preventDefault();
-        if (!githubImportUrl.trim()) {
-            return toast.error('Please enter a repository URL or owner/repo');
-        }
+        if (!githubImportUrl.trim()) return toast.error('Please enter a repository URL');
 
         try {
             setGithubImporting(true);
-            if (githubToken.trim()) {
-                localStorage.setItem('genweb_gh_token', githubToken.trim());
-            }
-
             const { data } = await api.post(`/api/projects/${projectId}/github/import`, {
                 repoUrl: githubImportUrl.trim(),
-                branch: githubBranch.trim() || 'main',
+                branch: githubBranch.trim() || undefined,
                 token: githubToken.trim() || undefined
             });
 
-            toast.success(`Imported ${data.importedFilesCount} files from GitHub!`);
+            toast.success(`Imported ${data.filesImported} files from GitHub!`);
             setShowGithubModal(false);
             await loadProject();
-            setPreviewKey(k => k + 1);
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to import repository');
+            toast.error(err.response?.data?.message || 'GitHub import failed');
         } finally {
             setGithubImporting(false);
         }
     };
 
-    if (loadingProject) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-[#07080e]">
-                <div className="text-center">
-                    <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                    <p className="text-sm font-medium text-slate-300">Loading Workspace Studio...</p>
-                    <p className="text-xs text-slate-500 mt-1">Mounting sandbox environment</p>
-                </div>
-            </div>
-        );
-    }
-
     return (
-        <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#07080e] text-slate-100 font-sans" onKeyDown={handleKeyDown}>
-            {/* Top Navigation Bar */}
-            <header className="h-14 border-b border-white/[0.08] bg-[#0c0e17] px-4 flex items-center justify-between shrink-0 z-30">
+        <div className="h-screen w-screen flex flex-col bg-[#07090e] text-slate-100 font-sans overflow-hidden select-none">
+            {/* ============================================================================== */}
+            {/* TOP APPLICATION BAR */}
+            {/* ============================================================================== */}
+            <header className="h-14 border-b border-white/[0.08] bg-[#090b12]/95 backdrop-blur-md px-4 flex items-center justify-between shrink-0 z-30">
+                {/* Left: Brand / Project Details & Undo/Redo */}
                 <div className="flex items-center gap-3">
                     <button
                         onClick={() => navigate('/dashboard')}
@@ -1333,80 +1585,108 @@ export default function Workspace() {
                         <ArrowLeft className="w-4 h-4" />
                     </button>
                     <div className="w-px h-5 bg-white/10" />
+
                     <div className="flex items-center gap-2.5">
-                        <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center font-bold text-white text-xs shadow-md shadow-indigo-500/20">
-                            {project?.name ? project.name.charAt(0).toUpperCase() : 'G'}
+                        <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-purple-600 flex items-center justify-center font-bold text-white text-xs shadow-md shadow-indigo-500/25">
+                            {project?.name ? project.name.charAt(0).toUpperCase() : 'C'}
                         </div>
-                        <span className="text-sm font-semibold text-white tracking-tight hidden sm:block max-w-[200px] truncate">
-                            {project?.name || 'My Project'}
+                        <span className="text-sm font-bold text-white tracking-tight hidden sm:block max-w-[200px] truncate">
+                            {project?.name || 'Code2Cloud Project'}
                         </span>
-                        <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                        <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
                             {project?.framework === 'react' || Object.keys(fileContents).some(p => p.endsWith('.jsx')) ? '⚛️ React 18' : '🌐 HTML5'}
                         </span>
+
                         {saving ? (
-                            <span className="text-xs text-amber-400 flex items-center gap-1.5 ml-2">
+                            <span className="text-xs text-amber-400 flex items-center gap-1.5 ml-2 font-medium">
                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" /> Saving...
                             </span>
                         ) : unsaved ? (
-                            <span className="text-xs text-slate-400 flex items-center gap-1.5 ml-2" title="Unsaved changes (Press ⌘S)">
+                            <span className="text-xs text-slate-400 flex items-center gap-1.5 ml-2 font-medium" title="Unsaved changes (Press ⌘S)">
                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Unsaved
                             </span>
                         ) : (
-                            <span className="text-xs text-emerald-400/80 flex items-center gap-1.5 ml-2">
-                                <Check className="w-3 h-3" /> Saved
+                            <span className="text-xs text-emerald-400/90 flex items-center gap-1.5 ml-2 font-medium">
+                                <Check className="w-3.5 h-3.5" /> Saved
                             </span>
                         )}
                     </div>
+
+                    {/* Undo / Redo Buttons */}
+                    <div className="hidden sm:flex items-center gap-0.5 border-l border-white/10 pl-2 ml-1">
+                        <button
+                            onClick={handleUndo}
+                            disabled={historyStack.length === 0}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-white/[0.06] transition-colors"
+                            title="Undo (⌘Z / Ctrl+Z)"
+                        >
+                            <Undo2 className="w-4 h-4" />
+                        </button>
+                        <button
+                            onClick={handleRedo}
+                            disabled={redoStack.length === 0}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-white/[0.06] transition-colors"
+                            title="Redo (⇧⌘Z / Ctrl+Y)"
+                        >
+                            <Redo2 className="w-4 h-4" />
+                        </button>
+                    </div>
                 </div>
 
-                {/* Viewport & View Mode Selectors */}
+                {/* Center: View Mode & Responsive Viewport Switcher */}
                 <div className="flex items-center gap-2">
                     {/* View Mode Toggle */}
                     <div className="flex items-center p-1 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                         <button
                             onClick={() => setViewMode(VIEW_MODE.SPLIT)}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${viewMode === VIEW_MODE.SPLIT ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                                viewMode === VIEW_MODE.SPLIT ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                            }`}
                         >
                             <Columns className="w-3.5 h-3.5" />
                             <span className="hidden md:inline">Split</span>
                         </button>
                         <button
                             onClick={() => setViewMode(VIEW_MODE.PREVIEW)}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${viewMode === VIEW_MODE.PREVIEW ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                                viewMode === VIEW_MODE.PREVIEW ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                            }`}
                         >
                             <Eye className="w-3.5 h-3.5" />
                             <span className="hidden md:inline">Preview</span>
                         </button>
                         <button
                             onClick={() => setViewMode(VIEW_MODE.CODE)}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${viewMode === VIEW_MODE.CODE ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                                viewMode === VIEW_MODE.CODE ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                            }`}
                         >
                             <Code2 className="w-3.5 h-3.5" />
                             <span className="hidden md:inline">Code</span>
                         </button>
                     </div>
 
-                    {/* Viewport Size Controls (Visible in Preview or Split) */}
+                    {/* Responsive Viewport Switcher */}
                     {(viewMode === VIEW_MODE.PREVIEW || viewMode === VIEW_MODE.SPLIT) && (
                         <div className="hidden lg:flex items-center p-1 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                             <button
                                 onClick={() => setViewport('desktop')}
-                                className={`p-1.5 rounded-lg transition-all ${viewport === 'desktop' ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'}`}
-                                title="Desktop (100%)"
+                                className={`p-1.5 rounded-lg transition-all ${viewport === 'desktop' ? 'bg-white/10 text-cyan-300 font-bold' : 'text-slate-400 hover:text-white'}`}
+                                title="Desktop Fluid (100%)"
                             >
                                 <Monitor className="w-3.5 h-3.5" />
                             </button>
                             <button
                                 onClick={() => setViewport('tablet')}
-                                className={`p-1.5 rounded-lg transition-all ${viewport === 'tablet' ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'}`}
-                                title="Tablet (768px)"
+                                className={`p-1.5 rounded-lg transition-all ${viewport === 'tablet' ? 'bg-white/10 text-cyan-300 font-bold' : 'text-slate-400 hover:text-white'}`}
+                                title="Tablet Viewport (768px)"
                             >
                                 <Tablet className="w-3.5 h-3.5" />
                             </button>
                             <button
                                 onClick={() => setViewport('mobile')}
-                                className={`p-1.5 rounded-lg transition-all ${viewport === 'mobile' ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'}`}
-                                title="Mobile (375px)"
+                                className={`p-1.5 rounded-lg transition-all ${viewport === 'mobile' ? 'bg-white/10 text-cyan-300 font-bold' : 'text-slate-400 hover:text-white'}`}
+                                title="Mobile Viewport (375px)"
                             >
                                 <Smartphone className="w-3.5 h-3.5" />
                             </button>
@@ -1414,8 +1694,9 @@ export default function Workspace() {
                     )}
                 </div>
 
-                {/* Right Action Tools */}
+                {/* Right: Tools & Deployment */}
                 <div className="flex items-center gap-2">
+                    {/* Visual Edit Toggle */}
                     <button
                         onClick={() => setIsInspectorActive(!isInspectorActive)}
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
@@ -1423,31 +1704,38 @@ export default function Workspace() {
                                 ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white border-violet-400 shadow-md shadow-indigo-500/25 ring-1 ring-violet-400/50'
                                 : 'text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.06]'
                         }`}
-                        title="Toggle In-Place Visual DOM Inspector & Editor"
+                        title="Toggle In-Place Visual Design Editor & Layers"
                     >
                         <MousePointerClick className={`w-3.5 h-3.5 ${isInspectorActive ? 'animate-bounce text-violet-200' : 'text-slate-400'}`} />
                         <span className="hidden sm:inline">Visual Edit</span>
                         {isInspectorActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse ml-0.5" />}
                     </button>
 
+                    {/* GitHub Sync Trigger */}
                     <button
                         onClick={() => setShowGithubModal(true)}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] transition-colors"
-                        title="Push or import GitHub repository"
+                        title="GitHub Sync"
                     >
                         <GithubIcon className="w-3.5 h-3.5 text-slate-300" />
                         <span className="hidden sm:inline">GitHub</span>
                     </button>
 
+                    {/* Left Panel Toggle */}
                     <button
-                        onClick={() => setShowAiChat(!showAiChat)}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${showAiChat ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40 shadow-sm' : 'text-slate-400 hover:text-white border-white/[0.06] hover:bg-white/[0.06]'}`}
-                        title="Toggle AI Assistant"
+                        onClick={() => setShowLeftSidebar(!showLeftSidebar)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
+                            showLeftSidebar
+                                ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40 shadow-sm'
+                                : 'text-slate-400 hover:text-white border-white/[0.06] hover:bg-white/[0.06]'
+                        }`}
+                        title="Toggle Left Panel (AI Assistant, Explorer, Layers)"
                     >
                         <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                        <span className="hidden sm:inline">AI Copilot</span>
+                        <span className="hidden sm:inline">AI Assistant</span>
                     </button>
 
+                    {/* Refresh Live Preview */}
                     <button
                         onClick={refreshPreview}
                         className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors border border-white/[0.06]"
@@ -1456,6 +1744,7 @@ export default function Workspace() {
                         <RotateCw className="w-3.5 h-3.5" />
                     </button>
 
+                    {/* Open External Tab */}
                     <button
                         onClick={handleOpenInNewTab}
                         className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors border border-white/[0.06] hidden md:flex"
@@ -1464,15 +1753,17 @@ export default function Workspace() {
                         <ExternalLink className="w-3.5 h-3.5" />
                     </button>
 
+                    {/* Export ZIP */}
                     <button
                         onClick={handleExportZip}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] transition-colors hidden sm:flex"
-                        title="Download ZIP"
+                        title="Download Project ZIP"
                     >
                         <Download className="w-3.5 h-3.5" />
                         <span>Export</span>
                     </button>
 
+                    {/* Publish / Deployment */}
                     {project?.status === 'published' ? (
                         <button
                             onClick={() => setShowPublishModal(true)}
@@ -1498,227 +1789,257 @@ export default function Workspace() {
                 </div>
             </header>
 
-            {/* Live Generation Progress HUD */}
+            {/* Generation Progress HUD */}
             <AnimatePresence>
                 {(generating || generationStatus) && (
                     <motion.div
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        className="bg-gradient-to-r from-indigo-950/80 via-purple-950/80 to-[#0c0e17] border-b border-indigo-500/30 px-6 py-3 flex items-center justify-between shrink-0 shadow-lg backdrop-blur-md z-20"
+                        className="bg-gradient-to-r from-indigo-950/80 via-purple-950/80 to-[#0c0e17] border-b border-indigo-500/30 px-6 py-2.5 flex items-center justify-between shrink-0 shadow-lg backdrop-blur-md z-20"
                     >
                         <div className="flex items-center gap-3">
-                            <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 animate-pulse">
-                                <Sparkles className="w-4 h-4" />
+                            <div className="w-6 h-6 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 animate-pulse">
+                                <Sparkles className="w-3.5 h-3.5" />
                             </div>
                             <div>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-xs font-bold text-indigo-200">AI Architect</span>
-                                    {streamingFile && (
-                                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                                            writing {streamingFile}
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-xs text-slate-300 font-medium mt-0.5">
-                                    {generationStatus || 'Synthesizing application components...'}
-                                </p>
+                                <span className="text-xs font-bold text-indigo-200">AI Architect: </span>
+                                <span className="text-xs text-slate-300">{generationStatus || 'Synthesizing application components...'}</span>
                             </div>
-                        </div>
-
-                        {/* Visual Step Progress Tracker */}
-                        <div className="hidden md:flex items-center gap-4 text-xs">
-                            {[
-                                { step: 1, label: 'Analysis' },
-                                { step: 2, label: 'React Tree' },
-                                { step: 3, label: 'Components' },
-                                { step: 4, label: 'Live Preview' }
-                            ].map(s => (
-                                <div key={s.step} className="flex items-center gap-1.5">
-                                    <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${generationStep >= s.step ? 'bg-indigo-500 text-white' : 'bg-white/10 text-slate-400'}`}>
-                                        {generationStep > s.step ? '✓' : s.step}
-                                    </div>
-                                    <span className={generationStep >= s.step ? 'text-indigo-200 font-medium' : 'text-slate-500'}>
-                                        {s.label}
-                                    </span>
-                                </div>
-                            ))}
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
 
-            {/* Main Studio Workspace Body */}
+            {/* ============================================================================== */}
+            {/* MAIN STUDIO ARENA */}
+            {/* ============================================================================== */}
             <div className="flex-1 flex overflow-hidden relative">
-                {/* Collapsible Left AI Assistant Drawer */}
+                {/* ------------------------------------------------------------- */}
+                {/* LEFT SIDEBAR: AI ASSISTANT / EXPLORER / LAYERS TABS */}
+                {/* ------------------------------------------------------------- */}
                 <AnimatePresence>
-                    {showAiChat && (
+                    {showLeftSidebar && (
                         <motion.aside
                             initial={{ width: 0, opacity: 0 }}
-                            animate={{ width: 340, opacity: 1 }}
+                            animate={{ width: 330, opacity: 1 }}
                             exit={{ width: 0, opacity: 0 }}
                             transition={{ duration: 0.2 }}
                             className="h-full border-r border-white/[0.08] bg-[#090b12] flex flex-col shrink-0 overflow-hidden z-20"
                         >
-                            <div className="h-11 px-4 border-b border-white/[0.06] flex items-center justify-between shrink-0 bg-white/[0.02]">
-                                <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-                                    <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                                    <span>AI Assistant</span>
+                            {/* Left Tab Switcher */}
+                            <div className="h-11 px-3 border-b border-white/[0.06] flex items-center justify-between shrink-0 bg-white/[0.02]">
+                                <div className="flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/5">
+                                    <button
+                                        onClick={() => setLeftSidebarTab('assistant')}
+                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                            leftSidebarTab === 'assistant' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                                        }`}
+                                    >
+                                        <Sparkles className="w-3 h-3 text-indigo-300" />
+                                        <span>AI Assistant</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setLeftSidebarTab('explorer')}
+                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                            leftSidebarTab === 'explorer' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                                        }`}
+                                    >
+                                        <Folder className="w-3 h-3 text-indigo-300" />
+                                        <span>Files</span>
+                                    </button>
+                                    <button
+                                        onClick={() => { setLeftSidebarTab('layers'); setIsInspectorActive(true); }}
+                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                            leftSidebarTab === 'layers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                                        }`}
+                                    >
+                                        <Layers className="w-3 h-3 text-indigo-300" />
+                                        <span>Layers</span>
+                                    </button>
                                 </div>
                                 <button
-                                    onClick={() => setShowAiChat(false)}
-                                    className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors"
-                                >
-                                    <PanelLeftClose className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            {/* Chat Conversation History */}
-                            <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
-                                {messages.length === 0 ? (
-                                    <div className="flex flex-col items-center justify-center h-full text-center py-10 px-2">
-                                        <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-3 shadow-lg shadow-indigo-500/10">
-                                            <Sparkles className="w-6 h-6" />
-                                        </div>
-                                        <h3 className="text-sm font-semibold text-slate-200 mb-1.5">Conversational Architect</h3>
-                                        <p className="text-xs text-slate-400 max-w-xs mb-6">
-                                            Describe edits or enhancements in plain English. The AI edits only the relevant React components.
-                                        </p>
-                                        <div className="space-y-2 w-full text-left">
-                                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">Quick Prompts</p>
-                                            {[
-                                                'Change color theme to electric cyan & dark mode',
-                                                'Add an interactive pricing section with 3 tiers',
-                                                'Make navigation sticky with glassmorphism',
-                                                'Add customer testimonials with ratings'
-                                            ].map(prompt => (
-                                                <button
-                                                    key={prompt}
-                                                    onClick={() => setChatInput(prompt)}
-                                                    className="w-full text-xs text-left p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-300 hover:text-white border border-white/[0.05] transition-all flex items-center justify-between group"
-                                                >
-                                                    <span className="truncate">{prompt}</span>
-                                                    <ChevronRight className="w-3 h-3 text-slate-500 group-hover:text-indigo-400 shrink-0 ml-1" />
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                ) : (
-                                    messages.map((msg, i) => (
-                                        <div key={i} className={`flex gap-2.5 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                                            <div className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs shrink-0 font-bold ${msg.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-indigo-300 border border-white/10'}`}>
-                                                {msg.role === 'user' ? user?.userName?.[0]?.toUpperCase() || 'U' : '✨'}
-                                            </div>
-                                            <div className={`max-w-[85%] rounded-2xl p-3 text-xs leading-relaxed ${msg.role === 'user' ? 'bg-indigo-600 text-white rounded-tr-none' : 'bg-white/[0.05] text-slate-200 border border-white/[0.08] rounded-tl-none'}`}>
-                                                <p className="whitespace-pre-wrap">{msg.content}</p>
-                                                {msg.filesChanged && msg.filesChanged.length > 0 && (
-                                                    <div className="mt-2.5 pt-2 border-t border-white/10 space-y-1">
-                                                        <p className="text-[10px] font-semibold text-slate-400">Files updated:</p>
-                                                        <div className="flex flex-wrap gap-1.5">
-                                                            {msg.filesChanged.map(f => (
-                                                                <span key={f.path} className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-indigo-300 flex items-center gap-1">
-                                                                    <span>{f.operation === 'delete' ? '🗑' : f.operation === 'create' ? '✨' : '✏️'}</span>
-                                                                    <span>{f.path}</span>
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))
-                                )}
-                                <div ref={chatEndRef} />
-                            </div>
-
-                            {/* Chat Input Bar */}
-                            <div className="p-3 border-t border-white/[0.08] bg-[#0c0e17]">
-                                <form onSubmit={handleSendChat} className="flex flex-col gap-2">
-                                    <div className="relative rounded-xl bg-white/[0.04] border border-white/[0.1] focus-within:border-indigo-500/60 transition-colors p-2.5">
-                                        <textarea
-                                            value={chatInput}
-                                            onChange={e => setChatInput(e.target.value)}
-                                            onKeyDown={e => {
-                                                if (e.key === 'Enter' && !e.shiftKey) {
-                                                    e.preventDefault();
-                                                    handleSendChat(e);
-                                                }
-                                            }}
-                                            rows={2}
-                                            placeholder="Ask AI Copilot to modify anything... (Enter to send)"
-                                            disabled={generating}
-                                            className="w-full bg-transparent text-xs text-white placeholder-slate-500 resize-none outline-none"
-                                        />
-                                        <div className="flex items-center justify-between pt-1">
-                                            <span className="text-[10px] text-slate-500">Shift + Enter for newline</span>
-                                            <button
-                                                type="submit"
-                                                disabled={!chatInput.trim() || generating}
-                                                className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:hover:bg-indigo-600 text-white transition-all shadow-md"
-                                                title="Send instruction"
-                                            >
-                                                {generating ? (
-                                                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                                ) : (
-                                                    <Send className="w-3.5 h-3.5" />
-                                                )}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </form>
-                            </div>
-                        </motion.aside>
-                    )}
-                </AnimatePresence>
-
-                {/* Center / Editor & Preview Arena */}
-                <div className="flex-1 flex overflow-hidden">
-                    {/* Collapsible File Explorer Sidebar */}
-                    {viewMode !== VIEW_MODE.PREVIEW && showFileTree && (
-                        <div className="w-48 border-r border-white/[0.08] bg-[#090b12] flex flex-col shrink-0">
-                            <div className="h-10 px-3 border-b border-white/[0.06] flex items-center justify-between text-xs font-semibold text-slate-300">
-                                <div className="flex items-center gap-1.5">
-                                    <Folder className="w-3.5 h-3.5 text-indigo-400" />
-                                    <span>Explorer</span>
-                                </div>
-                                <button
-                                    onClick={() => setShowFileTree(false)}
-                                    className="p-1 rounded text-slate-500 hover:text-white"
-                                    title="Collapse Explorer"
+                                    onClick={() => setShowLeftSidebar(false)}
+                                    className="p-1 rounded text-slate-500 hover:text-white transition-colors"
                                 >
                                     <PanelLeftClose className="w-3.5 h-3.5" />
                                 </button>
                             </div>
-                            <div className="flex-1 overflow-y-auto py-1">
-                                {files.map(file => {
-                                    const isActive = activeFile?.path === file.path;
-                                    const isReactFile = file.path.endsWith('.jsx');
-                                    return (
-                                        <button
-                                            key={file.path}
-                                            onClick={() => openFile(file)}
-                                            className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors border-l-2 ${isActive ? 'bg-indigo-600/15 text-indigo-200 border-indigo-500 font-medium' : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.03] border-transparent'}`}
-                                        >
-                                            <FileCode className={`w-3.5 h-3.5 shrink-0 ${isReactFile ? 'text-cyan-400' : file.path.endsWith('.css') ? 'text-blue-400' : 'text-slate-500'}`} />
-                                            <span className="truncate">{file.path}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
 
-                    {/* Editor Panel */}
+                            {/* TAB 1: AI ASSISTANT CHAT */}
+                            {leftSidebarTab === 'assistant' && (
+                                <div className="flex-1 flex flex-col overflow-hidden">
+                                    <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+                                        {messages.length === 0 ? (
+                                            <div className="flex flex-col items-center justify-center h-full text-center py-8 px-2">
+                                                <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-3 shadow-lg shadow-indigo-500/10">
+                                                    <Sparkles className="w-6 h-6" />
+                                                </div>
+                                                <h3 className="text-sm font-semibold text-slate-200 mb-1">Conversational Architect</h3>
+                                                <p className="text-xs text-slate-400 max-w-xs mb-6">
+                                                    Describe edits or enhancements in plain English. The AI edits only the relevant React components.
+                                                </p>
+                                                <div className="space-y-2 w-full text-left">
+                                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">Quick Prompts</p>
+                                                    {[
+                                                        'Change color theme to electric cyan & dark mode',
+                                                        'Add an interactive pricing section with 3 tiers',
+                                                        'Make navigation sticky with glassmorphism',
+                                                        'Add customer testimonials with ratings'
+                                                    ].map(prompt => (
+                                                        <button
+                                                            key={prompt}
+                                                            onClick={() => setChatInput(prompt)}
+                                                            className="w-full text-xs text-left p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-300 hover:text-white border border-white/[0.05] transition-all flex items-center justify-between group"
+                                                        >
+                                                            <span className="truncate">{prompt}</span>
+                                                            <ChevronRight className="w-3 h-3 text-slate-500 group-hover:text-indigo-400 shrink-0 ml-1" />
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            messages.map((msg, i) => (
+                                                <div key={i} className={`flex gap-2.5 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
+                                                    <div className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs shrink-0 font-bold ${msg.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-indigo-300 border border-white/10'}`}>
+                                                        {msg.role === 'user' ? user?.userName?.[0]?.toUpperCase() || 'U' : '✨'}
+                                                    </div>
+                                                    <div className={`max-w-[85%] rounded-2xl p-3 text-xs leading-relaxed ${msg.role === 'user' ? 'bg-indigo-600 text-white rounded-tr-none' : 'bg-white/[0.05] text-slate-200 border border-white/[0.08] rounded-tl-none'}`}>
+                                                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                                                    </div>
+                                                </div>
+                                            ))
+                                        )}
+                                        <div ref={chatEndRef} />
+                                    </div>
+
+                                    {/* Chat Input */}
+                                    <div className="p-3 border-t border-white/[0.08] bg-[#0c0e17]">
+                                        <form onSubmit={handleSendChat} className="flex flex-col gap-2">
+                                            <div className="relative rounded-xl bg-white/[0.04] border border-white/[0.1] focus-within:border-indigo-500/60 transition-colors p-2.5">
+                                                <textarea
+                                                    value={chatInput}
+                                                    onChange={e => setChatInput(e.target.value)}
+                                                    onKeyDown={e => {
+                                                        if (e.key === 'Enter' && !e.shiftKey) {
+                                                            e.preventDefault();
+                                                            handleSendChat(e);
+                                                        }
+                                                    }}
+                                                    rows={2}
+                                                    placeholder="Ask AI Assistant to modify anything... (Enter to send)"
+                                                    disabled={generating}
+                                                    className="w-full bg-transparent text-xs text-white placeholder-slate-500 resize-none outline-none"
+                                                />
+                                                <div className="flex items-center justify-between pt-1">
+                                                    <span className="text-[10px] text-slate-500">Shift + Enter for newline</span>
+                                                    <button
+                                                        type="submit"
+                                                        disabled={!chatInput.trim() || generating}
+                                                        className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition-all shadow-md"
+                                                    >
+                                                        {generating ? (
+                                                            <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                                        ) : (
+                                                            <Send className="w-3.5 h-3.5" />
+                                                        )}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* TAB 2: FILE EXPLORER */}
+                            {leftSidebarTab === 'explorer' && (
+                                <div className="flex-1 overflow-y-auto py-2 px-1">
+                                    <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                        Project Repository Files
+                                    </div>
+                                    {files.map(file => {
+                                        const isActive = activeFile?.path === file.path;
+                                        const isReactFile = file.path.endsWith('.jsx');
+                                        return (
+                                            <button
+                                                key={file.path}
+                                                onClick={() => openFile(file)}
+                                                className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs rounded-lg transition-colors ${
+                                                    isActive
+                                                        ? 'bg-indigo-600/20 text-indigo-200 border border-indigo-500/40 font-medium'
+                                                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                                                }`}
+                                            >
+                                                <FileCode className={`w-3.5 h-3.5 shrink-0 ${isReactFile ? 'text-cyan-400' : file.path.endsWith('.css') ? 'text-blue-400' : 'text-slate-500'}`} />
+                                                <span className="truncate">{file.path}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+
+                            {/* TAB 3: VISUAL LAYERS TREE */}
+                            {leftSidebarTab === 'layers' && (
+                                <div className="flex-1 flex flex-col overflow-hidden">
+                                    <div className="p-3 border-b border-white/[0.06] flex items-center justify-between">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                            DOM Structure Hierarchy
+                                        </span>
+                                        <button
+                                            onClick={() => iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_REQUEST_DOM_TREE' }, '*')}
+                                            className="text-[10px] text-cyan-400 hover:underline flex items-center gap-1"
+                                        >
+                                            <RotateCw className="w-2.5 h-2.5" /> Refresh
+                                        </button>
+                                    </div>
+                                    <div className="flex-1 overflow-y-auto p-2">
+                                        {domTree ? (
+                                            <LayerTreeNode
+                                                node={domTree}
+                                                selectedId={selectedElement?.gwId}
+                                                onSelect={(gwId) => {
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_SELECT_ELEMENT', gwId }, '*');
+                                                }}
+                                                onHover={(gwId) => {
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_HOVER_ELEMENT', gwId }, '*');
+                                                }}
+                                                onDelete={(gwId) => {
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DELETE_ELEMENT', gwId }, '*');
+                                                }}
+                                                onDuplicate={(gwId) => {
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DUPLICATE_ELEMENT', gwId }, '*');
+                                                }}
+                                                onToggleVisibility={(gwId) => {
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_TOGGLE_VISIBILITY', gwId }, '*');
+                                                }}
+                                            />
+                                        ) : (
+                                            <div className="py-12 text-center text-xs text-slate-500">
+                                                <span>Loading DOM tree structure...</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </motion.aside>
+                    )}
+                </AnimatePresence>
+
+                {/* ------------------------------------------------------------- */}
+                {/* CENTER AREA: CODE EDITOR & LIVE PREVIEW CANVAS */}
+                {/* ------------------------------------------------------------- */}
+                <div className="flex-1 flex overflow-hidden">
+                    {/* Monaco Code Editor */}
                     {viewMode !== VIEW_MODE.PREVIEW && (
                         <div className={`h-full flex flex-col overflow-hidden border-r border-white/[0.08] ${viewMode === VIEW_MODE.SPLIT ? 'w-1/2' : 'w-full'}`}>
-                            {/* Editor Tabs Bar */}
+                            {/* Editor Tabs */}
                             <div className="h-10 border-b border-white/[0.08] bg-[#0c0e17] flex items-center justify-between px-2 overflow-x-auto shrink-0">
                                 <div className="flex items-center gap-1 overflow-x-auto">
-                                    {!showFileTree && (
+                                    {!showLeftSidebar && (
                                         <button
-                                            onClick={() => setShowFileTree(true)}
+                                            onClick={() => setShowLeftSidebar(true)}
                                             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] mr-1"
-                                            title="Open Explorer"
+                                            title="Open Sidebar"
                                         >
                                             <PanelLeftOpen className="w-3.5 h-3.5" />
                                         </button>
@@ -1733,7 +2054,11 @@ export default function Workspace() {
                                                     const f = files.find(file => file.path === tabPath) || { path: tabPath };
                                                     openFile(f);
                                                 }}
-                                                className={`group flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-all border ${isTabActive ? 'bg-[#151928] text-white border-indigo-500/30 font-medium shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border-transparent'}`}
+                                                className={`group flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-all border ${
+                                                    isTabActive
+                                                        ? 'bg-[#151928] text-white border-indigo-500/30 font-medium shadow-sm'
+                                                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border-transparent'
+                                                }`}
                                             >
                                                 <FileCode className={`w-3.5 h-3.5 ${isReact ? 'text-cyan-400' : tabPath.endsWith('.css') ? 'text-blue-400' : 'text-slate-500'}`} />
                                                 <span>{tabPath.split('/').pop()}</span>
@@ -1764,7 +2089,7 @@ export default function Workspace() {
                                 </div>
                             </div>
 
-                            {/* Monaco Code Editor */}
+                            {/* Monaco Editor Mount */}
                             <div className="flex-1 overflow-hidden relative bg-[#090b12]">
                                 {activeFile ? (
                                     <Editor
@@ -1792,14 +2117,13 @@ export default function Workspace() {
                                     <div className="h-full flex flex-col items-center justify-center text-center p-8 text-slate-500">
                                         <Code2 className="w-10 h-10 mb-3 opacity-40" />
                                         <p className="text-sm font-medium text-slate-300">No file opened</p>
-                                        <p className="text-xs text-slate-500 mt-1">Select a file from the explorer or tabs</p>
                                     </div>
                                 )}
                             </div>
                         </div>
                     )}
 
-                    {/* Preview Panel */}
+                    {/* Preview Panel Canvas */}
                     {viewMode !== VIEW_MODE.CODE && (
                         <div className={`h-full flex flex-col overflow-hidden bg-[#05060a] ${viewMode === VIEW_MODE.SPLIT ? 'w-1/2' : 'w-full'}`}>
                             {/* Browser Mock Chrome Bar */}
@@ -1813,7 +2137,7 @@ export default function Workspace() {
                                 {/* URL Pill */}
                                 <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-white/[0.04] border border-white/[0.06] text-xs font-mono text-slate-400 max-w-sm w-full mx-4">
                                     <Globe className="w-3 h-3 text-emerald-400 shrink-0" />
-                                    <span className="truncate">https://preview.{project?.name ? project.name.toLowerCase().replace(/[^a-z0-9]/g, '-') : 'app'}.local</span>
+                                    <span className="truncate">https://preview.{project?.name ? project.name.toLowerCase().replace(/[^a-z0-9]/g, '-') : 'app'}.code2cloud.local</span>
                                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-semibold ml-auto shrink-0">SSL</span>
                                 </div>
 
@@ -1833,16 +2157,17 @@ export default function Workspace() {
                                             className="absolute top-5 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-violet-950/80 border border-violet-500/40 text-violet-200 text-xs font-medium shadow-xl backdrop-blur-md pointer-events-none"
                                         >
                                             <MousePointerClick className="w-3.5 h-3.5 text-violet-400 animate-pulse" />
-                                            <span>Click any element on preview canvas to inspect & edit</span>
+                                            <span>Visual Design Mode: Click any element to inspect & edit</span>
                                         </motion.div>
                                     )}
                                 </AnimatePresence>
 
                                 <div
-                                    className="h-full transition-all duration-300 flex flex-col items-center justify-center"
+                                    className="transition-all duration-300 relative bg-[#08090d]"
                                     style={{
                                         width: VIEWPORT[viewport],
-                                        maxWidth: '100%',
+                                        height: viewport !== 'desktop' ? '94%' : '100%',
+                                        maxHeight: '100%',
                                         borderRadius: viewport !== 'desktop' ? '20px' : '8px',
                                         overflow: 'hidden',
                                         boxShadow: viewport !== 'desktop' ? '0 25px 70px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.1)' : 'none'
@@ -1852,183 +2177,540 @@ export default function Workspace() {
                                         ref={iframeRef}
                                         key={previewKey}
                                         srcDoc={bundledHtml}
-                                        title="Website Preview"
+                                        title="Website Live Preview"
                                         className="w-full h-full border-none bg-[#08090d]"
                                         sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
                                     />
                                 </div>
-
-                                {/* Floating In-Place Element Inspector */}
-                                <AnimatePresence>
-                                    {isInspectorActive && selectedElement && (
-                                        <motion.div
-                                            initial={{ y: 20, opacity: 0, scale: 0.95 }}
-                                            animate={{ y: 0, opacity: 1, scale: 1 }}
-                                            exit={{ y: 20, opacity: 0, scale: 0.95 }}
-                                            className="absolute bottom-5 right-5 z-40 w-96 max-h-[82%] bg-[#0e111d]/95 backdrop-blur-xl border border-indigo-500/40 rounded-2xl p-4 shadow-2xl flex flex-col text-xs overflow-hidden"
-                                        >
-                                            <div className="flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 font-mono font-bold text-[11px] border border-indigo-500/30">
-                                                        &lt;{selectedElement.tagName}&gt;
-                                                    </span>
-                                                    <span className="text-[11px] font-mono text-slate-400 truncate max-w-[170px]" title={selectedElement.selector}>
-                                                        {selectedElement.selector || 'element'}
-                                                    </span>
-                                                </div>
-                                                <button
-                                                    onClick={() => {
-                                                        setSelectedElement(null);
-                                                        setOrigElemData(null);
-                                                        iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DESELECT' }, '*');
-                                                    }}
-                                                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-                                                >
-                                                    <X className="w-3.5 h-3.5" />
-                                                </button>
-                                            </div>
-
-                                            <div className="flex-1 overflow-y-auto py-3 space-y-3 pr-1">
-                                                {selectedElement.text !== undefined && (
-                                                    <div>
-                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                                                            Element Text
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            value={selectedElement.text}
-                                                            onChange={e => updateSelectedElementText(e.target.value)}
-                                                            placeholder="Enter text..."
-                                                            className="w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 transition-colors"
-                                                        />
-                                                    </div>
-                                                )}
-
-                                                <div>
-                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                                                        Background Color
-                                                    </label>
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        {[
-                                                            { label: 'None', cls: 'bg-transparent', color: 'border border-dashed border-white/30' },
-                                                            { label: 'Indigo', cls: 'bg-indigo-600', color: 'bg-indigo-600' },
-                                                            { label: 'Purple', cls: 'bg-purple-600', color: 'bg-purple-600' },
-                                                            { label: 'Cyan', cls: 'bg-cyan-500', color: 'bg-cyan-500' },
-                                                            { label: 'Emerald', cls: 'bg-emerald-600', color: 'bg-emerald-600' },
-                                                            { label: 'Rose', cls: 'bg-rose-600', color: 'bg-rose-600' },
-                                                            { label: 'Amber', cls: 'bg-amber-600', color: 'bg-amber-600' },
-                                                            { label: 'Slate', cls: 'bg-slate-800', color: 'bg-slate-800' },
-                                                            { label: 'Gradient', cls: 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500', color: 'bg-gradient-to-r from-indigo-500 to-pink-500' }
-                                                        ].map(b => (
-                                                            <button
-                                                                key={b.label}
-                                                                onClick={() => applyTailwindStyle(/^bg-/, b.cls)}
-                                                                title={b.label}
-                                                                className={`w-6 h-6 rounded-lg ${b.color} hover:scale-110 active:scale-95 transition-all shadow-sm`}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                                                        Text Color
-                                                    </label>
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        {[
-                                                            { label: 'White', cls: 'text-white', color: 'bg-white' },
-                                                            { label: 'Slate', cls: 'text-slate-300', color: 'bg-slate-400' },
-                                                            { label: 'Indigo', cls: 'text-indigo-400', color: 'bg-indigo-400' },
-                                                            { label: 'Cyan', cls: 'text-cyan-400', color: 'bg-cyan-400' },
-                                                            { label: 'Emerald', cls: 'text-emerald-400', color: 'bg-emerald-400' },
-                                                            { label: 'Rose', cls: 'text-rose-400', color: 'bg-rose-400' },
-                                                            { label: 'Amber', cls: 'text-amber-400', color: 'bg-amber-400' }
-                                                        ].map(t => (
-                                                            <button
-                                                                key={t.label}
-                                                                onClick={() => applyTailwindStyle(/^text-(white|slate|indigo|cyan|emerald|rose|amber|gray)-?[0-9]*/, t.cls)}
-                                                                title={t.label}
-                                                                className={`w-6 h-6 rounded-lg ${t.color} hover:scale-110 active:scale-95 transition-all shadow-sm`}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                </div>
-
-                                                <div className="grid grid-cols-2 gap-2">
-                                                    <div>
-                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                                                            Alignment
-                                                        </label>
-                                                        <div className="flex items-center gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10">
-                                                            {['left', 'center', 'right'].map(align => (
-                                                                <button
-                                                                    key={align}
-                                                                    onClick={() => applyTailwindStyle(/^text-(left|center|right)/, `text-${align}`)}
-                                                                    className="flex-1 py-1 text-[11px] rounded-lg capitalize font-medium text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
-                                                                >
-                                                                    {align}
-                                                                </button>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-
-                                                    <div>
-                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                                                            Corner Radius
-                                                        </label>
-                                                        <div className="flex items-center gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10">
-                                                            {[
-                                                                { label: 'None', cls: 'rounded-none' },
-                                                                { label: 'MD', cls: 'rounded-xl' },
-                                                                { label: 'Pill', cls: 'rounded-full' }
-                              ].map(r => (
-                                                                <button
-                                                                    key={r.label}
-                                                                    onClick={() => applyTailwindStyle(/^rounded(-[a-z0-9]+)?$/, r.cls)}
-                                                                    className="flex-1 py-1 text-[11px] rounded-lg font-medium text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
-                                                                >
-                                                                    {r.label}
-                                                                </button>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center justify-between">
-                                                        <span>Tailwind Classes</span>
-                                                        <span className="text-slate-500 font-normal">Press Enter</span>
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        value={customClassInput}
-                                                        onChange={e => setCustomClassInput(e.target.value)}
-                                                        onKeyDown={e => {
-                                                            if (e.key === 'Enter') {
-                                                                e.preventDefault();
-                                                                updateSelectedElementClasses(customClassInput);
-                                                            }
-                                                        }}
-                                                        onBlur={() => updateSelectedElementClasses(customClassInput)}
-                                                        placeholder="e.g. px-6 py-2.5 shadow-lg..."
-                                                        className="w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 font-mono text-[11px] text-indigo-200 outline-none focus:border-indigo-500 transition-colors"
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            <div className="pt-2.5 border-t border-white/10 flex items-center justify-between text-[10px] text-emerald-400 font-medium shrink-0">
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                                    <span>Zero-Token Instant Sync</span>
-                                                </div>
-                                                <span className="text-slate-500 font-mono">0ms latency</span>
-                                            </div>
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
                             </div>
                         </div>
                     )}
+
+                    {/* ------------------------------------------------------------- */}
+                    {/* RIGHT SIDEBAR: PROFESSIONAL DOCKED PROPERTIES INSPECTOR */}
+                    {/* ------------------------------------------------------------- */}
+                    <AnimatePresence>
+                        {isInspectorActive && selectedElement && (
+                            <motion.aside
+                                initial={{ width: 0, opacity: 0 }}
+                                animate={{ width: 320, opacity: 1 }}
+                                exit={{ width: 0, opacity: 0 }}
+                                transition={{ duration: 0.2 }}
+                                className="h-full border-l border-white/[0.08] bg-[#090b12] flex flex-col shrink-0 overflow-hidden z-20"
+                            >
+                                {/* Inspector Header */}
+                                <div className="h-12 px-3 border-b border-white/[0.08] flex items-center justify-between shrink-0 bg-white/[0.02]">
+                                    <div className="flex items-center gap-2 overflow-hidden">
+                                        <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 font-mono font-bold text-[11px] border border-indigo-500/30">
+                                            &lt;{selectedElement.tagName}&gt;
+                                        </span>
+                                        <span className="text-[11px] font-mono text-slate-400 truncate max-w-[130px]">
+                                            {selectedElement.selector || 'element'}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                        <button
+                                            onClick={() => {
+                                                iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DUPLICATE_ELEMENT', gwId: selectedElement.gwId }, '*');
+                                                toast.success('Element duplicated');
+                                            }}
+                                            title="Duplicate"
+                                            className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10"
+                                        >
+                                            <Copy className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DELETE_ELEMENT', gwId: selectedElement.gwId }, '*');
+                                                setSelectedElement(null);
+                                                toast.success('Element deleted');
+                                            }}
+                                            title="Delete"
+                                            className="p-1 rounded text-rose-400 hover:text-rose-200 hover:bg-rose-500/20"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setSelectedElement(null);
+                                                setOrigElemData(null);
+                                                iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DESELECT' }, '*');
+                                            }}
+                                            className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Inspector Categorized Tabs */}
+                                <div className="flex items-center border-b border-white/[0.06] bg-black/20 p-1 text-[11px] font-semibold text-slate-400">
+                                    <button
+                                        onClick={() => setActiveInspectorTab('layout')}
+                                        className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                                            activeInspectorTab === 'layout' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'hover:text-white'
+                                        }`}
+                                    >
+                                        Layout
+                                    </button>
+                                    <button
+                                        onClick={() => setActiveInspectorTab('typography')}
+                                        className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                                            activeInspectorTab === 'typography' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'hover:text-white'
+                                        }`}
+                                    >
+                                        Text
+                                    </button>
+                                    <button
+                                        onClick={() => setActiveInspectorTab('appearance')}
+                                        className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                                            activeInspectorTab === 'appearance' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'hover:text-white'
+                                        }`}
+                                    >
+                                        Design
+                                    </button>
+                                    {selectedElement.tagName === 'img' && (
+                                        <button
+                                            onClick={() => setActiveInspectorTab('media')}
+                                            className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                                                activeInspectorTab === 'media' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'hover:text-white'
+                                            }`}
+                                        >
+                                            Media
+                                        </button>
+                                    )}
+                                    {['a', 'button'].includes(selectedElement.tagName) && (
+                                        <button
+                                            onClick={() => setActiveInspectorTab('actions')}
+                                            className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                                                activeInspectorTab === 'actions' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'hover:text-white'
+                                            }`}
+                                        >
+                                            Action
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* Inspector Content Body */}
+                                <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                                    {/* 1. LAYOUT CONTROLS */}
+                                    {activeInspectorTab === 'layout' && (
+                                        <div className="space-y-4 text-xs">
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Display Mode
+                                                </label>
+                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10">
+                                                    {['flex', 'grid', 'block', 'hidden'].map(d => (
+                                                        <button
+                                                            key={d}
+                                                            onClick={() => applyTailwindStyle(/^(flex|grid|block|hidden|inline-block)/, d)}
+                                                            className="py-1 text-[11px] rounded-lg font-medium capitalize text-slate-300 hover:text-white hover:bg-white/10"
+                                                        >
+                                                            {d}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Flex Direction & Alignment
+                                                </label>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        onClick={() => applyTailwindStyle(/^flex-(row|col)/, 'flex-row')}
+                                                        className="py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                                    >
+                                                        Row ➡️
+                                                    </button>
+                                                    <button
+                                                        onClick={() => applyTailwindStyle(/^flex-(row|col)/, 'flex-col')}
+                                                        className="py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                                    >
+                                                        Column ⬇️
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Justify Content
+                                                </label>
+                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10 text-[10px]">
+                                                    {['start', 'center', 'between', 'end'].map(j => (
+                                                        <button
+                                                            key={j}
+                                                            onClick={() => applyTailwindStyle(/^justify-(start|center|between|end|around)/, `justify-${j}`)}
+                                                            className="py-1 rounded-lg capitalize text-slate-300 hover:text-white hover:bg-white/10"
+                                                        >
+                                                            {j}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Padding Presets
+                                                </label>
+                                                <div className="grid grid-cols-4 gap-1.5">
+                                                    {['p-2', 'p-4', 'p-6', 'p-8', 'px-4 py-2', 'px-6 py-3', 'py-12', 'p-0'].map(p => (
+                                                        <button
+                                                            key={p}
+                                                            onClick={() => applyTailwindStyle(/^p[x-z]?-/, p)}
+                                                            className="py-1 px-1.5 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300 truncate"
+                                                        >
+                                                            {p}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Width Constraints
+                                                </label>
+                                                <div className="grid grid-cols-3 gap-1.5">
+                                                    {['w-full', 'w-auto', 'max-w-md', 'max-w-3xl', 'max-w-7xl', 'mx-auto'].map(w => (
+                                                        <button
+                                                            key={w}
+                                                            onClick={() => applyTailwindStyle(/^(w-|max-w-|mx-auto)/, w)}
+                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300 truncate"
+                                                        >
+                                                            {w}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* 2. TYPOGRAPHY CONTROLS */}
+                                    {activeInspectorTab === 'typography' && (
+                                        <div className="space-y-4 text-xs">
+                                            {selectedElement.text !== undefined && (
+                                                <div>
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                        Content Text (Instant Sync)
+                                                    </label>
+                                                    <textarea
+                                                        rows={3}
+                                                        value={selectedElement.text}
+                                                        onChange={e => updateSelectedElementText(e.target.value)}
+                                                        placeholder="Enter text..."
+                                                        className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 transition-colors resize-y"
+                                                    />
+                                                </div>
+                                            )}
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Font Size
+                                                </label>
+                                                <div className="grid grid-cols-4 gap-1.5">
+                                                    {['text-xs', 'text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl', 'text-4xl', 'text-6xl'].map(s => (
+                                                        <button
+                                                            key={s}
+                                                            onClick={() => applyTailwindStyle(/^text-(xs|sm|base|lg|xl|[2-9]xl)/, s)}
+                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300"
+                                                        >
+                                                            {s.replace('text-', '')}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Font Weight
+                                                </label>
+                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10">
+                                                    {[
+                                                        { label: 'Normal', cls: 'font-normal' },
+                                                        { label: 'Medium', cls: 'font-medium' },
+                                                        { label: 'Bold', cls: 'font-bold' },
+                                                        { label: 'Black', cls: 'font-black' }
+                                                    ].map(w => (
+                                                        <button
+                                                            key={w.label}
+                                                            onClick={() => applyTailwindStyle(/^font-(normal|medium|semibold|bold|black|extrabold)/, w.cls)}
+                                                            className="py-1 text-[10px] rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+                                                        >
+                                                            {w.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Text Color
+                                                </label>
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    {[
+                                                        { label: 'White', cls: 'text-white', color: 'bg-white' },
+                                                        { label: 'Slate', cls: 'text-slate-300', color: 'bg-slate-400' },
+                                                        { label: 'Cyan', cls: 'text-cyan-400', color: 'bg-cyan-400' },
+                                                        { label: 'Indigo', cls: 'text-indigo-400', color: 'bg-indigo-400' },
+                                                        { label: 'Emerald', cls: 'text-emerald-400', color: 'bg-emerald-400' },
+                                                        { label: 'Rose', cls: 'text-rose-400', color: 'bg-rose-400' },
+                                                        { label: 'Amber', cls: 'text-amber-400', color: 'bg-amber-400' }
+                                                    ].map(t => (
+                                                        <button
+                                                            key={t.label}
+                                                            onClick={() => applyTailwindStyle(/^text-(white|slate|indigo|cyan|emerald|rose|amber|gray)-?[0-9]*/, t.cls)}
+                                                            title={t.label}
+                                                            className={`w-6 h-6 rounded-lg ${t.color} hover:scale-110 active:scale-95 transition-all shadow-sm`}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Alignment & Transform
+                                                </label>
+                                                <div className="grid grid-cols-3 gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10">
+                                                    {['left', 'center', 'right'].map(align => (
+                                                        <button
+                                                            key={align}
+                                                            onClick={() => applyTailwindStyle(/^text-(left|center|right)/, `text-${align}`)}
+                                                            className="py-1 text-[11px] rounded-lg capitalize font-medium text-slate-300 hover:text-white hover:bg-white/10"
+                                                        >
+                                                            {align}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* 3. APPEARANCE & DESIGN CONTROLS */}
+                                    {activeInspectorTab === 'appearance' && (
+                                        <div className="space-y-4 text-xs">
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Background Color & Gradients
+                                                </label>
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    {[
+                                                        { label: 'None', cls: 'bg-transparent', color: 'border border-dashed border-white/30' },
+                                                        { label: 'Obsidian', cls: 'bg-[#07090e]', color: 'bg-[#07090e] border border-white/20' },
+                                                        { label: 'Dark Navy', cls: 'bg-[#0e1324]', color: 'bg-[#0e1324]' },
+                                                        { label: 'Indigo', cls: 'bg-indigo-600', color: 'bg-indigo-600' },
+                                                        { label: 'Cyan', cls: 'bg-cyan-500', color: 'bg-cyan-500' },
+                                                        { label: 'Emerald', cls: 'bg-emerald-600', color: 'bg-emerald-600' },
+                                                        { label: 'Rose', cls: 'bg-rose-600', color: 'bg-rose-600' },
+                                                        { label: 'Amber', cls: 'bg-amber-600', color: 'bg-amber-600' },
+                                                        { label: 'Cyan-Indigo', cls: 'bg-gradient-to-r from-cyan-500 to-indigo-600', color: 'bg-gradient-to-r from-cyan-500 to-indigo-600' },
+                                                        { label: 'Indigo-Pink', cls: 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500', color: 'bg-gradient-to-r from-indigo-500 to-pink-500' }
+                                                    ].map(b => (
+                                                        <button
+                                                            key={b.label}
+                                                            onClick={() => applyTailwindStyle(/^(bg-|from-|to-|via-)/, b.cls)}
+                                                            title={b.label}
+                                                            className={`w-6 h-6 rounded-lg ${b.color} hover:scale-110 active:scale-95 transition-all shadow-sm`}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Border Width & Radii
+                                                </label>
+                                                <div className="grid grid-cols-4 gap-1.5 mb-2">
+                                                    {[
+                                                        { label: 'None', cls: 'border-0' },
+                                                        { label: '1px', cls: 'border border-white/10' },
+                                                        { label: '2px', cls: 'border-2 border-cyan-500/40' },
+                                                        { label: 'Dashed', cls: 'border border-dashed border-white/20' }
+                                                    ].map(b => (
+                                                        <button
+                                                            key={b.label}
+                                                            onClick={() => applyTailwindStyle(/^border(-[0-9a-z/]+)?$/, b.cls)}
+                                                            className="py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[10px] text-slate-300 hover:text-white"
+                                                        >
+                                                            {b.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10">
+                                                    {[
+                                                        { label: 'Sharp', cls: 'rounded-none' },
+                                                        { label: 'MD', cls: 'rounded-xl' },
+                                                        { label: '2XL', cls: 'rounded-3xl' },
+                                                        { label: 'Pill', cls: 'rounded-full' }
+                                                    ].map(r => (
+                                                        <button
+                                                            key={r.label}
+                                                            onClick={() => applyTailwindStyle(/^rounded(-[a-z0-9]+)?$/, r.cls)}
+                                                            className="py-1 text-[10px] rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+                                                        >
+                                                            {r.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Shadow & Glow
+                                                </label>
+                                                <div className="grid grid-cols-3 gap-1.5">
+                                                    {[
+                                                        { label: 'None', cls: 'shadow-none' },
+                                                        { label: 'Elevated', cls: 'shadow-2xl' },
+                                                        { label: 'Cyan Glow', cls: 'shadow-xl shadow-cyan-500/25' },
+                                                        { label: 'Purple Glow', cls: 'shadow-xl shadow-indigo-500/25' }
+                                                    ].map(s => (
+                                                        <button
+                                                            key={s.label}
+                                                            onClick={() => applyTailwindStyle(/^shadow(-[a-z0-9/]+)?$/, s.cls)}
+                                                            className="py-1 px-1 rounded-lg bg-white/[0.04] border border-white/10 text-[10px] text-slate-300 hover:text-white truncate"
+                                                        >
+                                                            {s.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* 4. MEDIA & IMAGE CONTROLS */}
+                                    {activeInspectorTab === 'media' && (
+                                        <div className="space-y-4 text-xs">
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Image Source URL
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={selectedElement.src || ''}
+                                                    onChange={e => updateSelectedElementAttribute('src', e.target.value)}
+                                                    placeholder="https://images.unsplash.com/..."
+                                                    className="w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-white font-mono text-[11px] outline-none focus:border-indigo-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Curated Unsplash Presets
+                                                </label>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    {[
+                                                        { name: 'AI & Tech', url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80' },
+                                                        { name: 'Workspace', url: 'https://images.unsplash.com/photo-1522071823999-973e21be55b4?auto=format&fit=crop&w=1200&q=80' },
+                                                        { name: 'Architecture', url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80' },
+                                                        { name: 'Automotive EV', url: 'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=1200&q=80' },
+                                                        { name: 'Minimal Fashion', url: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80' },
+                                                        { name: 'Culinary Bistro', url: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80' }
+                                                    ].map(preset => (
+                                                        <button
+                                                            key={preset.name}
+                                                            onClick={() => updateSelectedElementAttribute('src', preset.url)}
+                                                            className="flex items-center gap-2 p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-left transition-all"
+                                                        >
+                                                            <img src={preset.url} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0" />
+                                                            <span className="text-[11px] font-medium text-slate-300 truncate">{preset.name}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Object Fit
+                                                </label>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        onClick={() => applyTailwindStyle(/^object-(cover|contain)/, 'object-cover')}
+                                                        className="py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white"
+                                                    >
+                                                        Cover (Fill)
+                                                    </button>
+                                                    <button
+                                                        onClick={() => applyTailwindStyle(/^object-(cover|contain)/, 'object-contain')}
+                                                        className="py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white"
+                                                    >
+                                                        Contain (Scale)
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* 5. ACTIONS & LINK CONTROLS */}
+                                    {activeInspectorTab === 'actions' && (
+                                        <div className="space-y-4 text-xs">
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Destination Link / Section Anchor
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={selectedElement.href || ''}
+                                                    onChange={e => updateSelectedElementAttribute('href', e.target.value)}
+                                                    placeholder="e.g. #pricing or https://..."
+                                                    className="w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-white font-mono text-[11px] outline-none focus:border-indigo-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
+                                                    Quick Anchors
+                                                </label>
+                                                <div className="grid grid-cols-3 gap-1.5">
+                                                    {['#features', '#pricing', '#about', '#contact', '#testimonials'].map(a => (
+                                                        <button
+                                                            key={a}
+                                                            onClick={() => updateSelectedElementAttribute('href', a)}
+                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-cyan-300"
+                                                        >
+                                                            {a}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Pro Tailwind Class Editor Input */}
+                                    <div className="pt-2 border-t border-white/10">
+                                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center justify-between">
+                                            <span>Tailwind Classes</span>
+                                            <span className="text-slate-500 font-normal">Press Enter</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={customClassInput}
+                                            onChange={e => setCustomClassInput(e.target.value)}
+                                            onKeyDown={e => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    updateSelectedElementClasses(customClassInput);
+                                                }
+                                            }}
+                                            onBlur={() => updateSelectedElementClasses(customClassInput)}
+                                            placeholder="e.g. px-6 py-2.5 shadow-lg..."
+                                            className="w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 font-mono text-[11px] text-indigo-200 outline-none focus:border-indigo-500 transition-colors"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Inspector Footer */}
+                                <div className="p-3 border-t border-white/10 bg-white/[0.02] flex items-center justify-between text-[10px] text-emerald-400 font-medium shrink-0">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                        <span>Bi-Directional Code Persistence</span>
+                                    </div>
+                                    <span className="text-slate-500 font-mono">0ms Sync</span>
+                                </div>
+                            </motion.aside>
+                        )}
+                    </AnimatePresence>
                 </div>
             </div>
 
@@ -2050,27 +2732,27 @@ export default function Workspace() {
                             onClick={e => e.stopPropagation()}
                         >
                             <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                                <div className="flex items-center gap-2">
+                                <h3 className="text-sm font-bold text-white flex items-center gap-2">
                                     <History className="w-4 h-4 text-indigo-400" />
-                                    <h3 className="text-sm font-bold text-white">Version Snapshots</h3>
-                                </div>
+                                    <span>Version History</span>
+                                </h3>
                                 <button onClick={() => setShowVersions(false)} className="p-1 rounded text-slate-400 hover:text-white">
                                     <X className="w-4 h-4" />
                                 </button>
                             </div>
-                            <div className="py-4 max-h-80 overflow-y-auto space-y-2">
+                            <div className="py-4 space-y-2 max-h-80 overflow-y-auto">
                                 {versions.length === 0 ? (
-                                    <p className="text-xs text-center text-slate-500 py-6">No snapshots saved yet</p>
+                                    <p className="text-xs text-slate-500 text-center py-6">No previous versions yet.</p>
                                 ) : (
                                     versions.map(v => (
-                                        <div key={v._id} className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between">
+                                        <div key={v._id} className="p-3 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
                                             <div>
-                                                <p className="text-xs font-semibold text-slate-200">{v.label || 'Snapshot'}</p>
-                                                <p className="text-[10px] text-slate-500 mt-0.5">{timeAgo(v.createdAt)} · {v.triggeredBy}</p>
+                                                <p className="text-xs font-semibold text-slate-200">{v.summary || 'Snapshot'}</p>
+                                                <span className="text-[10px] text-slate-500">{timeAgo(v.createdAt)}</span>
                                             </div>
                                             <button
                                                 onClick={() => restoreVersion(v._id)}
-                                                className="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
+                                                className="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600 hover:text-white transition-colors"
                                             >
                                                 Restore
                                             </button>
@@ -2161,7 +2843,7 @@ export default function Workspace() {
                         onClick={() => setShowGithubModal(false)}
                     >
                         <motion.div
-                            className="w-full max-w-lg rounded-2xl bg-[#0e111d] border border-white/10 p-6 shadow-2xl"
+                            className="w-full max-w-md rounded-2xl bg-[#0e111d] border border-white/10 p-6 shadow-2xl"
                             initial={{ scale: 0.95, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             exit={{ scale: 0.95, opacity: 0 }}
@@ -2169,33 +2851,29 @@ export default function Workspace() {
                         >
                             <div className="flex items-center justify-between pb-4 border-b border-white/10">
                                 <div className="flex items-center gap-2">
-                                    <GithubIcon className="w-5 h-5 text-white" />
-                                    <h3 className="text-sm font-bold text-white">GitHub Integration</h3>
+                                    <GithubIcon className="w-4 h-4 text-white" />
+                                    <h3 className="text-sm font-bold text-white">GitHub Bi-Directional Integration</h3>
                                 </div>
                                 <button onClick={() => setShowGithubModal(false)} className="p-1 rounded text-slate-400 hover:text-white">
                                     <X className="w-4 h-4" />
                                 </button>
                             </div>
 
-                            {/* Modal Tabs */}
-                            <div className="flex border-b border-white/10 mt-4">
+                            {/* Tabs */}
+                            <div className="flex border-b border-white/10 mt-3 text-xs">
                                 <button
-                                    onClick={() => { setGithubTab('push'); setGithubPushResult(null); }}
-                                    className={`flex-1 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
-                                        githubTab === 'push'
-                                            ? 'border-indigo-500 text-white'
-                                            : 'border-transparent text-slate-400 hover:text-slate-200'
+                                    onClick={() => setGithubTab('push')}
+                                    className={`flex items-center gap-1.5 py-2.5 px-4 font-semibold border-b-2 transition-colors ${
+                                        githubTab === 'push' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400 hover:text-white'
                                     }`}
                                 >
                                     <UploadCloud className="w-3.5 h-3.5" />
                                     <span>Push to GitHub</span>
                                 </button>
                                 <button
-                                    onClick={() => { setGithubTab('import'); setGithubPushResult(null); }}
-                                    className={`flex-1 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
-                                        githubTab === 'import'
-                                            ? 'border-indigo-500 text-white'
-                                            : 'border-transparent text-slate-400 hover:text-slate-200'
+                                    onClick={() => setGithubTab('import')}
+                                    className={`flex items-center gap-1.5 py-2.5 px-4 font-semibold border-b-2 transition-colors ${
+                                        githubTab === 'import' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400 hover:text-white'
                                     }`}
                                 >
                                     <GitBranch className="w-3.5 h-3.5" />
@@ -2212,7 +2890,7 @@ export default function Workspace() {
                                                 Personal Access Token (PAT)
                                             </label>
                                             <a
-                                                href="https://github.com/settings/tokens/new?scopes=repo&description=GenWeb+AI+Integration"
+                                                href="https://github.com/settings/tokens/new?scopes=repo&description=Code2Cloud+AI+Integration"
                                                 target="_blank"
                                                 rel="noreferrer"
                                                 className="text-[10px] text-indigo-400 hover:underline flex items-center gap-0.5"

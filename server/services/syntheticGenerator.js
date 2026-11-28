@@ -6,7 +6,8 @@ const {
   generateSaaSAppJsx,
   generateRealEstateAppJsx,
   generateCryptoFintechAppJsx,
-  generateHealthcareAppJsx
+  generateHealthcareAppJsx,
+  generateAutomotiveAppJsx
 } = require('./reactDomainGenerators.js');
 
 const synthesizeWebsite = (prompt) => {
@@ -82,6 +83,16 @@ const synthesizeWebsite = (prompt) => {
         bg = '#050a14';
         surface = '#0c1527';
         heroImg = 'https://images.unsplash.com/photo-1639762681485-074b7f938ba0?auto=format&fit=crop&w=1200&q=80';
+    } else if (p.includes('auto') || p.includes('car') || p.includes('ev') || p.includes('vehicle') || p.includes('supercar') || p.includes('motor') || p.includes('drive') || p.includes('tesla') || p.includes('porsche') || p.includes('hypercar')) {
+        theme = 'automotive';
+        brand = 'Aether Hyper-EV';
+        tagline = 'Pioneering Hyper-Performance Electric Propulsion';
+        subline = 'Zero emissions. Infinite adrenaline. Engineered with 1,200 HP tri-motor architecture, 900V ultra-fast architecture, and aerodynamic precision.';
+        primary = '#06b6d4';
+        secondary = '#3b82f6';
+        bg = '#07090e';
+        surface = '#0f1420';
+        heroImg = 'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=1200&q=80';
     }
 
     const html = `<!DOCTYPE html>
@@ -1365,6 +1376,14 @@ const synthesizeReactWebsite = (prompt) => {
         primary = '#a855f7';
         secondary = '#06b6d4';
         accentGradient = 'from-purple-500 via-pink-500 to-cyan-500';
+    } else if (p.includes('auto') || p.includes('car') || p.includes('ev') || p.includes('vehicle') || p.includes('supercar') || p.includes('motor') || p.includes('drive') || p.includes('tesla') || p.includes('porsche') || p.includes('hypercar') || p.includes('dealership')) {
+        theme = 'automotive';
+        brand = customBrand || 'Aether Hyper-EV';
+        tagline = 'Pioneering Hyper-Performance Electric Propulsion';
+        subline = 'Zero emissions. Infinite adrenaline. Engineered with 1,200 HP tri-motor architecture, 900V ultra-fast architecture, and aerodynamic precision.';
+        primary = '#06b6d4';
+        secondary = '#3b82f6';
+        accentGradient = 'from-cyan-500 via-blue-600 to-indigo-700';
     }
 
     const indexHtml = `<!DOCTYPE html>
@@ -1443,6 +1462,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         appJsx = generateCryptoFintechAppJsx({ brand, tagline, subline, primary, secondary, accentGradient });
     } else if (theme === 'healthcare') {
         appJsx = generateHealthcareAppJsx({ brand, tagline, subline, primary, secondary, accentGradient });
+    } else if (theme === 'automotive') {
+        appJsx = generateAutomotiveAppJsx({ brand, tagline, subline, primary, secondary, accentGradient });
     } else {
         appJsx = generateSaaSAppJsx({ brand, tagline, subline, primary, secondary, accentGradient });
     }

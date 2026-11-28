@@ -91,13 +91,16 @@ export default function CreateProjectModal({ initialPrompt = '', onClose, onCrea
                                     id="create-prompt"
                                     value={prompt}
                                     onChange={e => setPrompt(e.target.value)}
-                                    rows={4}
-                                    maxLength={2000}
-                                    className="input resize-none"
-                                    placeholder="A modern portfolio for a photographer with gallery, about, and contact sections..."
+                                    rows={6}
+                                    maxLength={50000}
+                                    className="input resize-y min-h-[120px] font-sans text-xs leading-relaxed"
+                                    placeholder="Describe your website in rich detail — layout, pages, sections, color theme, features, interactive components, target audience, and content..."
                                     required
                                 />
-                                <p className="text-xs mt-1 text-right" style={{ color: 'var(--text-muted)' }}>{prompt.length}/2000</p>
+                                <div className="flex items-center justify-between text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
+                                    <span>Supports comprehensive multi-section descriptions</span>
+                                    <span>{prompt.length.toLocaleString()} / 50,000</span>
+                                </div>
                             </div>
                             <div>
                                 <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>

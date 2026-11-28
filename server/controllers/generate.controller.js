@@ -42,8 +42,8 @@ exports.generate = async (req, res) => {
         if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 10) {
             return res.status(400).json({ message: 'Please provide a detailed description (at least 10 characters)' });
         }
-        if (prompt.length > 2000) {
-            return res.status(400).json({ message: 'Prompt too long (max 2000 characters)' });
+        if (prompt.length > 100000) {
+            return res.status(400).json({ message: 'Prompt exceeds maximum supported length (100,000 characters)' });
         }
 
         const user = req.user;
@@ -224,6 +224,9 @@ exports.chat = async (req, res) => {
 
         if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 3) {
             return res.status(400).json({ message: 'Please provide a message' });
+        }
+        if (prompt.length > 100000) {
+            return res.status(400).json({ message: 'Instruction exceeds maximum supported length (100,000 characters)' });
         }
         if (!projectId) {
             return res.status(400).json({ message: 'Project ID required' });

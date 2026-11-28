@@ -2798,6 +2798,427 @@ export default function App() {
 `;
 };
 
+const generateAutomotiveAppJsx = ({ brand, tagline, subline, primary, secondary, accentGradient }) => {
+  return `import React, { useState } from 'react';
+import { Zap, Shield, ChevronRight, Check, Star, Calendar, MapPin, Gauge, Award, SlidersHorizontal, BatteryCharging, Wind } from 'lucide-react';
+
+export default function App() {
+  const [selectedTrimIndex, setSelectedTrimIndex] = useState(0);
+  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
+  const [isTestDriveOpen, setIsTestDriveOpen] = useState(false);
+  const [isOrderOpen, setIsOrderOpen] = useState(false);
+  const [testDriveConfirmed, setTestDriveConfirmed] = useState(false);
+  const [orderConfirmed, setOrderConfirmed] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
+
+  const [bookingForm, setBookingForm] = useState({
+    name: 'Alex Sterling',
+    email: 'alex.sterling@example.com',
+    phone: '+1 (555) 382-9012',
+    city: 'San Francisco Experience Studio',
+    date: '2026-12-15'
+  });
+
+  const trims = [
+    {
+      name: 'Plaid Hyper-Tri-Motor',
+      badge: 'Maximum Performance',
+      price: '$139,900',
+      rawPrice: 139900,
+      acceleration: '1.88s',
+      topSpeed: '210 mph',
+      range: '420 mi',
+      power: '1,200 hp',
+      quarterMile: '8.9s',
+      features: ['Tri-Motor All-Wheel Drive', 'Carbon-Sleeve Rotors', 'Torque Vectoring AWD', 'Track Mode V3 Telemetry', 'Carbon-Ceramic Brake Kit']
+    },
+    {
+      name: 'Long-Range Dual-Motor',
+      badge: 'Endurance & Comfort',
+      price: '$94,900',
+      rawPrice: 94900,
+      acceleration: '3.1s',
+      topSpeed: '165 mph',
+      range: '510 mi',
+      power: '680 hp',
+      quarterMile: '11.2s',
+      features: ['Dual-Motor AWD', 'Active Air Suspension with GPS Memory', 'Panoramic Acoustic Glass', '900V Ultra-Fast Charging (18 min 10-80%)', 'Level 3 Autonomous Co-Pilot']
+    },
+    {
+      name: 'Apex Track Edition',
+      badge: 'Limited Circuit Series',
+      price: '$165,000',
+      rawPrice: 165000,
+      acceleration: '1.74s',
+      topSpeed: '225 mph',
+      range: '380 mi',
+      power: '1,350 hp',
+      quarterMile: '8.4s',
+      features: ['Active Aero Rear Wing with DRS', 'Forged Magnesium Wheels', 'Bespoke Alcantara Racing Cockpit', 'Titanium Roll Cage Harness Integration', 'FIA Homologated Telemetry']
+    }
+  ];
+
+  const colors = [
+    { name: 'Obsidian Midnight', hex: '#0a0b10', glow: 'shadow-slate-900/50', img: 'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=1200&q=80' },
+    { name: 'Deep Titanium', hex: '#3b4252', glow: 'shadow-slate-700/50', img: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80' },
+    { name: 'Pearl Frost Metallic', hex: '#f8fafc', glow: 'shadow-white/20', img: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1200&q=80' },
+    { name: 'Crimson Velocity', hex: '#dc2626', glow: 'shadow-rose-900/50', img: 'https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?auto=format&fit=crop&w=1200&q=80' },
+    { name: 'Apex Cyan Electro', hex: '#06b6d4', glow: 'shadow-cyan-900/50', img: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1200&q=80' }
+  ];
+
+  const currentTrim = trims[selectedTrimIndex];
+  const currentColor = colors[selectedColorIndex];
+
+  return (
+    <div className="min-h-screen bg-[#07090e] text-slate-100 font-sans selection:bg-cyan-500 selection:text-black">
+      {/* Top Banner */}
+      <div className="bg-gradient-to-r from-cyan-950 via-blue-900 to-indigo-950 border-b border-cyan-500/20 py-2 px-4 text-center text-xs font-medium text-cyan-200">
+        <span>⚡ 2026 Production Allocations Now Open — Reserve With a Fully Refundable $1,000 Deposit</span>
+      </div>
+
+      {/* Navigation */}
+      <header className="sticky top-0 z-40 bg-[#07090e]/80 backdrop-blur-xl border-b border-white/[0.08]">
+        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 flex items-center justify-center font-black text-black text-lg shadow-lg shadow-cyan-500/20">
+              ⚡
+            </div>
+            <div>
+              <span className="font-extrabold text-lg tracking-wider text-white">${brand}</span>
+              <span className="block text-[10px] tracking-widest text-cyan-400 uppercase font-mono">Hyper-Electric GT</span>
+            </div>
+          </div>
+
+          <nav className="hidden md:flex items-center gap-8 text-xs font-semibold tracking-wider uppercase text-slate-300">
+            <button onClick={() => setActiveTab('overview')} className={activeTab === 'overview' ? 'text-cyan-400' : 'hover:text-white'}>Overview</button>
+            <button onClick={() => setActiveTab('studio')} className={activeTab === 'studio' ? 'text-cyan-400' : 'hover:text-white'}>Configurator</button>
+            <button onClick={() => setActiveTab('specs')} className={activeTab === 'specs' ? 'text-cyan-400' : 'hover:text-white'}>Telemetry</button>
+            <button onClick={() => setActiveTab('charging')} className={activeTab === 'charging' ? 'text-cyan-400' : 'hover:text-white'}>900V Charging</button>
+          </nav>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsTestDriveOpen(true)}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-200 bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-colors"
+            >
+              VIP Test Drive
+            </button>
+            <button
+              onClick={() => setIsOrderOpen(true)}
+              className="px-5 py-2 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 shadow-lg shadow-cyan-500/25 transition-all transform active:scale-95"
+            >
+              Configure & Reserve
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero Studio Section */}
+      <section className="relative overflow-hidden pt-12 pb-20 border-b border-white/[0.06]">
+        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-cyan-500/10 rounded-full blur-[140px] pointer-events-none" />
+
+        <div className="max-w-7xl mx-auto px-6 relative z-10">
+          <div className="text-center max-w-3xl mx-auto mb-8">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-mono font-medium mb-4">
+              <span>Next-Gen Tri-Motor EV Platform</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            </div>
+            <h1 className="text-4xl md:text-6xl font-black tracking-tight text-white mb-4">
+              ${tagline}
+            </h1>
+            <p className="text-sm md:text-base text-slate-400 leading-relaxed">
+              ${subline}
+            </p>
+          </div>
+
+          {/* Interactive Car Visualizer */}
+          <div className="relative rounded-3xl overflow-hidden border border-white/10 bg-gradient-to-b from-white/[0.04] to-black/60 p-4 md:p-8 backdrop-blur-xl shadow-2xl">
+            <div className="relative h-[320px] md:h-[460px] rounded-2xl overflow-hidden group">
+              <img
+                src={currentColor.img}
+                alt={currentColor.name}
+                className="w-full h-full object-cover rounded-2xl transition-all duration-700 transform group-hover:scale-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#07090e] via-transparent to-transparent opacity-90" />
+
+              {/* In-Picture HUD Overlay */}
+              <div className="absolute top-6 left-6 flex items-center gap-3">
+                <span className="px-3 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-xs font-mono text-cyan-400">
+                  Finish: {currentColor.name}
+                </span>
+                <span className="px-3 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-xs font-mono text-white">
+                  Trim: {currentTrim.name}
+                </span>
+              </div>
+
+              {/* In-Picture Telemetry Ribbon */}
+              <div className="absolute bottom-6 left-6 right-6 grid grid-cols-2 md:grid-cols-4 gap-3 bg-black/70 backdrop-blur-md border border-white/10 p-4 rounded-2xl">
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-400">0 - 60 MPH</span>
+                  <div className="text-2xl md:text-3xl font-black text-cyan-400">{currentTrim.acceleration}</div>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-400">Peak Power</span>
+                  <div className="text-2xl md:text-3xl font-black text-white">{currentTrim.power}</div>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-400">EPA Range</span>
+                  <div className="text-2xl md:text-3xl font-black text-emerald-400">{currentTrim.range}</div>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-400">Top Speed</span>
+                  <div className="text-2xl md:text-3xl font-black text-white">{currentTrim.topSpeed}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Studio Controls: Finish Switcher & Trim Switcher */}
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-8 items-center pt-6 border-t border-white/[0.08]">
+              {/* Paint Finish Selector */}
+              <div>
+                <label className="text-xs font-mono uppercase tracking-wider text-slate-400 block mb-3">
+                  Exterior Paint Finish — <span className="text-white font-semibold">{currentColor.name}</span>
+                </label>
+                <div className="flex items-center gap-3">
+                  {colors.map((c, idx) => (
+                    <button
+                      key={c.name}
+                      onClick={() => setSelectedColorIndex(idx)}
+                      className={"w-10 h-10 rounded-full border-2 transition-all transform hover:scale-110 flex items-center justify-center " + (selectedColorIndex === idx ? "border-cyan-400 ring-4 ring-cyan-500/30 scale-105" : "border-white/20")}
+                      style={{ backgroundColor: c.hex }}
+                      title={c.name}
+                    >
+                      {selectedColorIndex === idx && (
+                        <Check className={"w-4 h-4 " + (c.hex === '#f8fafc' ? 'text-black' : 'text-white')} />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Powertrain Trim Selector */}
+              <div>
+                <label className="text-xs font-mono uppercase tracking-wider text-slate-400 block mb-3">
+                  Select Powertrain Configuration
+                </label>
+                <div className="grid grid-cols-3 gap-2 bg-white/[0.03] p-1.5 rounded-2xl border border-white/10">
+                  {trims.map((t, idx) => (
+                    <button
+                      key={t.name}
+                      onClick={() => setSelectedTrimIndex(idx)}
+                      className={"py-2 px-2 rounded-xl text-[11px] font-bold transition-all text-center " + (selectedTrimIndex === idx ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-black shadow-md" : "text-slate-300 hover:text-white hover:bg-white/5")}
+                    >
+                      <div>{t.price}</div>
+                      <div className="text-[9px] opacity-80 font-normal truncate">{t.name.split(' ')[0]}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Detailed Technical Specifications & Aerodynamics */}
+      <section className="py-20 max-w-7xl mx-auto px-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="rounded-3xl bg-white/[0.02] border border-white/10 p-8 backdrop-blur-sm">
+            <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center mb-6">
+              <Zap className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-bold text-white mb-2">900V Silicon-Carbide Architecture</h3>
+            <p className="text-xs text-slate-400 leading-relaxed mb-4">
+              Replenish up to 250 miles of highway range in under 15 minutes at peak 350kW DC fast-charging terminals worldwide.
+            </p>
+            <div className="text-xs font-mono text-cyan-400">⚡ 10% - 80% in 16.5 Minutes</div>
+          </div>
+
+          <div className="rounded-3xl bg-white/[0.02] border border-white/10 p-8 backdrop-blur-sm">
+            <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mb-6">
+              <Wind className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-bold text-white mb-2">0.208 Cd Aerodynamic Drag</h3>
+            <p className="text-xs text-slate-400 leading-relaxed mb-4">
+              Integrated active underbody venturi tunnels, adaptive front grille louvers, and deployable carbon aero spoiler.
+            </p>
+            <div className="text-xs font-mono text-blue-400">💨 Wind-Tunnel Validated</div>
+          </div>
+
+          <div className="rounded-3xl bg-white/[0.02] border border-white/10 p-8 backdrop-blur-sm">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mb-6">
+              <Shield className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-bold text-white mb-2">Active Torquing Vectoring</h3>
+            <p className="text-xs text-slate-400 leading-relaxed mb-4">
+              Each wheel computes torque delivery at 1,000Hz frequency for unmatched wet-weather traction and razor-sharp apex turn-in.
+            </p>
+            <div className="text-xs font-mono text-indigo-400">🛡️ Dual Inverters + Liquid Cooled</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Test Drive Modal */}
+      {isTestDriveOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/80 backdrop-blur-md">
+          <div className="w-full max-w-lg bg-[#0e121e] border border-white/10 rounded-3xl p-8 shadow-2xl relative">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-6">
+              <div>
+                <h3 className="text-lg font-bold text-white">Schedule VIP Track & Road Test</h3>
+                <p className="text-xs text-slate-400">Experience {currentTrim.name} with a factory product specialist.</p>
+              </div>
+              <button onClick={() => setIsTestDriveOpen(false)} className="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+
+            {testDriveConfirmed ? (
+              <div className="text-center py-8 space-y-4">
+                <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto text-2xl">
+                  ✓
+                </div>
+                <h4 className="text-xl font-bold text-white">VIP Test Drive Pass Confirmed!</h4>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  Your VIP reservation code is <span className="font-mono text-cyan-400 font-bold">DRIVE-2026-X99</span>. A specialist will meet you at the {bookingForm.city}.
+                </p>
+                <button
+                  onClick={() => { setIsTestDriveOpen(false); setTestDriveConfirmed(false); }}
+                  className="px-6 py-2.5 rounded-xl bg-cyan-500 text-black font-bold text-xs"
+                >
+                  Close & Return
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
+                <div>
+                  <label className="block text-slate-400 mb-1">Driver Full Name</label>
+                  <input
+                    type="text"
+                    value={bookingForm.name}
+                    onChange={e => setBookingForm({ ...bookingForm, name: e.target.value })}
+                    className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">Email Address</label>
+                  <input
+                    type="email"
+                    value={bookingForm.email}
+                    onChange={e => setBookingForm({ ...bookingForm, email: e.target.value })}
+                    className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Experience Studio</label>
+                    <select
+                      value={bookingForm.city}
+                      onChange={e => setBookingForm({ ...bookingForm, city: e.target.value })}
+                      className="w-full bg-[#131929] border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-500"
+                    >
+                      <option>San Francisco Experience Studio</option>
+                      <option>New York Manhattan Studio</option>
+                      <option>London Mayfair Flagship</option>
+                      <option>Tokyo Ginza Studio</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Preferred Date</label>
+                    <input
+                      type="date"
+                      value={bookingForm.date}
+                      onChange={e => setBookingForm({ ...bookingForm, date: e.target.value })}
+                      className="w-full bg-[#131929] border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setTestDriveConfirmed(true)}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-black font-bold text-xs shadow-xl shadow-cyan-500/25 mt-4"
+                >
+                  Issue Digital Test Drive Pass ✨
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Pre-Order Reservation Modal */}
+      {isOrderOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/80 backdrop-blur-md">
+          <div className="w-full max-w-lg bg-[#0e121e] border border-white/10 rounded-3xl p-8 shadow-2xl relative">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-6">
+              <div>
+                <h3 className="text-lg font-bold text-white">Reserve Your Allocation</h3>
+                <p className="text-xs text-slate-400">{currentTrim.name} in {currentColor.name}</p>
+              </div>
+              <button onClick={() => setIsOrderOpen(false)} className="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+
+            {orderConfirmed ? (
+              <div className="text-center py-8 space-y-4">
+                <div className="w-16 h-16 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-400 flex items-center justify-center mx-auto text-2xl">
+                  ⚡
+                </div>
+                <h4 className="text-xl font-bold text-white">Allocation Reserved!</h4>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  Your reservation order number is <span className="font-mono text-cyan-400 font-bold">#ORD-EV-{Math.floor(100000 + Math.random() * 900000)}</span>. You will receive final delivery sequencing in Q3 2026.
+                </p>
+                <button
+                  onClick={() => { setIsOrderOpen(false); setOrderConfirmed(false); }}
+                  className="px-6 py-2.5 rounded-xl bg-cyan-500 text-black font-bold text-xs"
+                >
+                  Return to Studio
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
+                <div className="bg-white/[0.03] p-4 rounded-2xl border border-white/10 space-y-2">
+                  <div className="flex justify-between text-slate-400">
+                    <span>Base Vehicle Configuration:</span>
+                    <span className="text-white font-mono">{currentTrim.price}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-400">
+                    <span>Selected Finish ({currentColor.name}):</span>
+                    <span className="text-emerald-400 font-mono">Included ($0)</span>
+                  </div>
+                  <div className="flex justify-between text-slate-400">
+                    <span>Refundable Deposit Due Today:</span>
+                    <span className="text-cyan-400 font-bold font-mono">$1,000 USD</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setOrderConfirmed(true)}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-black font-bold text-xs shadow-xl shadow-cyan-500/25 mt-4"
+                >
+                  Place $1,000 Refundable Deposit 🚀
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Footer */}
+      <footer className="border-t border-white/[0.08] bg-[#05070c] py-12 px-6">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-slate-500">
+          <div className="flex items-center gap-3">
+            <span className="text-white font-bold">${brand} Automotive Technologies Inc.</span>
+            <span>All rights reserved.</span>
+          </div>
+          <div className="flex items-center gap-6 font-mono text-[11px]">
+            <span>Telemetry: 1,000Hz Dual Inverter</span>
+            <span>Charge Standard: NACS + CCS 900V</span>
+            <span>Zero Direct Tailpipe Emissions</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+`;
+};
+
 module.exports = {
   generateEcommerceAppJsx,
   generateRestaurantAppJsx,
@@ -2806,6 +3227,8 @@ module.exports = {
   generateSaaSAppJsx,
   generateRealEstateAppJsx,
   generateCryptoFintechAppJsx,
-  generateHealthcareAppJsx
+  generateHealthcareAppJsx,
+  generateAutomotiveAppJsx
 };
+
 

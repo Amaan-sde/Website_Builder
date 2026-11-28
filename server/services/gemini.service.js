@@ -116,6 +116,22 @@ Rules:
 const detectDomainProfile = (prompt) => {
     const p = (prompt || '').toLowerCase();
 
+    if (p.includes('auto') || p.includes('car') || p.includes('ev') || p.includes('vehicle') || p.includes('supercar') || p.includes('motor') || p.includes('drive') || p.includes('tesla') || p.includes('porsche') || p.includes('hypercar') || p.includes('dealership')) {
+        return {
+            domain: 'automotive',
+            name: 'Next-Gen Automotive EV & Supercar Studio',
+            accentGradient: 'from-cyan-500 via-blue-600 to-indigo-700',
+            palette: 'Sleek luxury automotive obsidian (#06080e), aerodynamic titanium and electric cyan accents (#06b6d4, #3b82f6), bold futuristic typography',
+            instructions: [
+                'MUST implement an interactive Car Studio / Configurator with paint finish switcher (Obsidian Black, Deep Titanium, Pearl White, Crimson Metallic, Apex Cyan) updating preview visual',
+                'MUST implement powertrain / trim selector (Performance Dual-Motor, Long-Range AWD, Track Plaid) updating 0-60 acceleration, top speed, and range telemetry dynamically',
+                'MUST implement an interactive "Schedule VIP Test Drive" booking modal with preferred studio location, date selector, driver details, and confirmed digital pass voucher',
+                'MUST implement aerodynamic features matrix with interactive hotspots (Active Aero Wing, Carbon Ceramic Brakes, Tri-Motor Vectoring)',
+                'CRITICAL: NEVER generate a generic SaaS page for an automotive/car prompt!'
+            ]
+        };
+    }
+
     if (p.includes('ecommerce') || p.includes('e-commerce') || p.includes('shop') || p.includes('store') || p.includes('cart') || p.includes('cloth') || p.includes('shoe') || p.includes('sneaker') || p.includes('product') || p.includes('apparel') || p.includes('fashion') || p.includes('boutique') || p.includes('merch') || p.includes('retail') || p.includes('checkout') || p.includes('jewelry')) {
         return {
             domain: 'ecommerce',
