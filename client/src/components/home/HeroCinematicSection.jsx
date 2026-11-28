@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { Sparkles, ArrowRight, Video, Sliders, Layers, Eye, CheckCircle2, Play } from 'lucide-react';
+import { Sparkles, ArrowRight, Video, RotateCw, Compass } from 'lucide-react';
 import StudioHeroCanvas from './StudioHeroCanvas';
 
 const PROMPT_SUGGESTIONS = [
@@ -28,12 +28,12 @@ export default function HeroCinematicSection({ onOpenLogin }) {
     const [activeStage, setActiveStage] = useState(0);
     const [autoPlay, setAutoPlay] = useState(true);
 
-    // Auto-advance cinematic camera scenes every 6 seconds unless paused by user
+    // Auto-advance cinematic camera scenes unless user is actively orbiting or paused
     useEffect(() => {
         if (!autoPlay) return;
         const interval = setInterval(() => {
             setActiveStage(prev => (prev + 1) % CINEMATIC_STAGES.length);
-        }, 5800);
+        }, 6200);
         return () => clearInterval(interval);
     }, [autoPlay]);
 
@@ -60,19 +60,29 @@ export default function HeroCinematicSection({ onOpenLogin }) {
         }
     };
 
+    const handleUserInteracted = () => {
+        setAutoPlay(false);
+    };
+
     return (
-        <section className="relative min-h-screen flex flex-col justify-between pt-24 pb-12 px-4 md:px-8 overflow-hidden" id="hero">
-            {/* The 3D Human x AI Creation Studio WebGL Scene */}
-            <StudioHeroCanvas activeStage={activeStage} />
+        <section className="relative min-h-screen flex flex-col justify-between pt-24 pb-12 px-4 md:px-8 overflow-hidden select-none" id="hero">
+            {/* The 360-Degree Interactive 3D Human x AI Creation Studio Canvas */}
+            <StudioHeroCanvas activeStage={activeStage} onUserInteracted={handleUserInteracted} />
 
-            {/* Ambient vignette and cosmic radial glow */}
-            <div className="absolute inset-0 pointer-events-none z-10 bg-gradient-to-r from-[#05050c]/90 via-[#05050c]/40 to-transparent w-full md:w-3/5" />
-            <div className="absolute inset-0 pointer-events-none z-10 bg-gradient-to-t from-[#05050c] via-transparent to-transparent h-48 bottom-0" />
+            {/* Gradient Vignettes */}
+            <div className="absolute inset-0 pointer-events-none z-10 bg-gradient-to-r from-[#05050c]/85 via-[#05050c]/30 to-transparent w-full md:w-3/5" />
+            <div className="absolute inset-0 pointer-events-none z-10 bg-gradient-to-t from-[#05050c] via-transparent to-transparent h-44 bottom-0" />
 
-            {/* Hero Main Content: Left-Aligned Cinematic Composition */}
-            <div className="relative z-20 max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto pt-6">
-                {/* Left Side: Product Typography, Storytelling & Prompt Bar */}
-                <div className="lg:col-span-6 text-left space-y-6">
+            {/* 360° Interactive Orbit Callout Badge */}
+            <div className="absolute top-24 right-6 z-20 hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 border border-white/15 backdrop-blur-xl text-xs font-mono text-cyan-300 shadow-xl pointer-events-none">
+                <Compass className="w-3.5 h-3.5 text-cyan-400 animate-spin" style={{ animationDuration: '6s' }} />
+                <span>360° INTERACTIVE STUDIO • DRAG ANYWHERE TO ROTATE</span>
+            </div>
+
+            {/* Hero Main Content */}
+            <div className="relative z-20 max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto pt-4 pointer-events-none">
+                {/* Left Side: Product Narrative & Interactive Prompt Bar */}
+                <div className="lg:col-span-6 text-left space-y-6 pointer-events-auto">
                     {/* Eyebrow Badge */}
                     <motion.div
                         initial={{ opacity: 0, y: 16 }}
@@ -80,7 +90,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                         transition={{ duration: 0.6 }}
                         className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-medium backdrop-blur-xl"
                         style={{
-                            background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(168,85,247,0.15))',
+                            background: 'linear-gradient(135deg, rgba(99,102,241,0.22), rgba(168,85,247,0.15))',
                             border: '1px solid rgba(129, 140, 248, 0.35)',
                             boxShadow: '0 0 25px rgba(99,102,241,0.25)'
                         }}
@@ -88,7 +98,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                         <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
                         <span className="text-indigo-200">HUMAN × AI CREATION STUDIO</span>
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-400/30">
-                            LIVE 3D
+                            PHOTOREALISTIC 3D
                         </span>
                     </motion.div>
 
@@ -134,7 +144,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                         <div
                             className="relative rounded-xl p-1.5 backdrop-blur-2xl transition-all duration-300"
                             style={{
-                                background: 'rgba(12, 14, 28, 0.92)',
+                                background: 'rgba(12, 14, 28, 0.94)',
                                 border: '1px solid rgba(255, 255, 255, 0.14)',
                                 boxShadow: '0 20px 50px rgba(0, 0, 0, 0.7)'
                             }}
@@ -201,34 +211,16 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                     </div>
                 </div>
 
-                {/* Right Side: Reserved for 3D Camera Focus on the Human Character & Laptop */}
-                <div className="lg:col-span-6 pointer-events-none relative min-h-[380px] lg:min-h-[500px]">
-                    {/* Floating Contextual Badges over the 3D scene */}
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.8, delay: 0.5 }}
-                        className="absolute right-4 top-8 p-3.5 rounded-xl backdrop-blur-xl border border-white/10 text-left font-mono text-xs shadow-2xl hidden sm:block pointer-events-auto"
-                        style={{ background: 'rgba(12, 15, 30, 0.82)' }}
-                    >
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
-                            <span className="text-indigo-300 font-bold">STUDIO WORKSTATION</span>
-                            <span className="text-emerald-400">ONLINE</span>
-                        </div>
-                        <div className="text-white font-semibold">Active Human Creator</div>
-                        <div className="text-[11px] text-slate-400 mt-1">
-                            Typing • Editing • Deploying
-                        </div>
-                    </motion.div>
-                </div>
+                {/* Right Side: Spacer so the 3D Character and Workstation are clearly visible */}
+                <div className="lg:col-span-6 pointer-events-none min-h-[380px] lg:min-h-[500px]" />
             </div>
 
             {/* Bottom Director's Camera Deck: Control the 5 Cinematic Movie Scenes */}
-            <div className="relative z-20 max-w-5xl mx-auto w-full pt-8">
+            <div className="relative z-20 max-w-5xl mx-auto w-full pt-6">
                 <div
                     className="rounded-2xl p-2.5 backdrop-blur-2xl border flex flex-wrap items-center justify-between gap-2 shadow-2xl"
                     style={{
-                        background: 'rgba(10, 12, 24, 0.9)',
+                        background: 'rgba(10, 12, 24, 0.92)',
                         borderColor: 'rgba(255, 255, 255, 0.12)'
                     }}
                 >
