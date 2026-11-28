@@ -7,16 +7,55 @@ import { CharacterStudioScene } from './CharacterStudioScene';
 
 /**
  * 6 Cinematic Shots across normalized movie timeline [0..1]
+ * Framed ~12-15% further back so the complete workstation, both monitors,
+ * character, and surrounding developer room fit comfortably in view with natural breathing space.
  */
 const CINEMATIC_SHOTS = [
-    { t: 0.00, pos: [1.68, 0.42, 0.26], target: [-0.24, -0.08, 0.02] },  // Shot 1 Start: 3/4 Portrait (Face + Sunglasses + Suit + Hands + MacBook + Telemetry)
-    { t: 0.08, pos: [1.65, 0.44, 0.12], target: [-0.24, -0.08, 0.02] },  // Shot 1 Hold: Unobstructed opening establishing beat
-    { t: 0.22, pos: [0.76, 0.46, -1.28], target: [-0.16, -0.06, 0.12] }, // Shot 2: Over-the-Shoulder (Looking past entrepreneur at screen)
-    { t: 0.38, pos: [0.22, 0.20, -0.82], target: [-0.08, -0.06, 0.14] }, // Shot 3: Screen Close-Up (AI Website Generation)
-    { t: 0.56, pos: [-0.56, 0.36, -0.96], target: [-0.10, 0.08, 0.16] }, // Shot 4: Editor Close-Up (Visual Editor & 3D Emerging Button)
-    { t: 0.78, pos: [-1.24, 0.46, -0.96], target: [-0.30, 0.02, 0.18] }, // Shot 5: Deployment Shot (100% Launch & Cluster Telemetry)
-    { t: 0.94, pos: [1.68, 0.42, 0.26], target: [-0.24, -0.08, 0.02] }   // Shot 6: Final Reveal (Return to front-3/4 entrepreneur portrait)
+    { t: 0.00, pos: [1.99, 0.50, 0.30], target: [-0.24, -0.08, 0.02] },  // Shot 1 Start: 3/4 Portrait (Face + Hoodie + Hands + MacBook + Monitors)
+    { t: 0.08, pos: [1.95, 0.52, 0.14], target: [-0.24, -0.08, 0.02] },  // Shot 1 Hold: Unobstructed opening establishing beat
+    { t: 0.22, pos: [0.91, 0.54, -1.50], target: [-0.16, -0.06, 0.12] }, // Shot 2: Over-the-Shoulder (Looking past entrepreneur at screen & room)
+    { t: 0.38, pos: [0.27, 0.24, -0.97], target: [-0.08, -0.06, 0.14] }, // Shot 3: Screen Close-Up (AI Website Generation)
+    { t: 0.56, pos: [-0.63, 0.40, -1.14], target: [-0.10, 0.08, 0.16] }, // Shot 4: Editor Close-Up (Visual Editor & 3D Spatial Sync)
+    { t: 0.78, pos: [-1.39, 0.53, -1.14], target: [-0.30, 0.02, 0.18] }, // Shot 5: Deployment Shot (100% Launch & Cluster Telemetry)
+    { t: 0.94, pos: [1.99, 0.50, 0.30], target: [-0.24, -0.08, 0.02] }   // Shot 6: Final Reveal (Return to front-3/4 portrait)
 ];
+
+/**
+ * Intelligent hardware detection to adaptively optimize GPU load across devices.
+ * Caps DPR on Windows laptops with integrated graphics to prevent fill-rate lag.
+ */
+function getAdaptiveDeviceConfig() {
+    try {
+        const gl = document.createElement('canvas').getContext('webgl');
+        if (!gl) return { dpr: 1.0, isIntegrated: true };
+
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        const renderer = dbg ? (gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL_STRING) || '') : '';
+        const r = renderer.toLowerCase();
+
+        const isIntegrated =
+            r.includes('intel') ||
+            r.includes('uhd') ||
+            r.includes('iris') ||
+            r.includes('hd graphics') ||
+            r.includes('mali') ||
+            r.includes('adreno') ||
+            r.includes('powervr') ||
+            r.includes('software') ||
+            r.includes('llvmpipe') ||
+            r.includes('microsoft basic render');
+
+        const isMobile = window.innerWidth < 768;
+        const nativeDpr = window.devicePixelRatio || 1;
+
+        if (isIntegrated || isMobile) {
+            return { dpr: Math.min(nativeDpr, 1.15), isIntegrated: true };
+        }
+        return { dpr: Math.min(nativeDpr, 1.5), isIntegrated: false };
+    } catch {
+        return { dpr: 1.0, isIntegrated: true };
+    }
+}
 
 function evaluateCinematicCamera(t) {
     const wrapped = t % 1;
@@ -136,10 +175,12 @@ export default function StudioHeroCanvas({
         const height = container.clientHeight || window.innerHeight;
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x060711, 0.045);
+        scene.fog = new THREE.FogExp2(0x060711, 0.038); // Clearer depth so posters and room details stay crisp
 
         const camera = new THREE.PerspectiveCamera(42, width / height, 0.08, 60);
         camera.position.set(...CINEMATIC_SHOTS[0].pos);
+
+        const { dpr: initialDpr } = getAdaptiveDeviceConfig();
 
         const renderer = new THREE.WebGLRenderer({
             alpha: true,
@@ -147,7 +188,7 @@ export default function StudioHeroCanvas({
             powerPreference: 'high-performance'
         });
         renderer.setSize(width, height);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+        renderer.setPixelRatio(initialDpr);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.1;
         renderer.shadowMap.enabled = true;
@@ -226,11 +267,13 @@ export default function StudioHeroCanvas({
                 } else {
                     masterTl.pause();
                 }
+                ensureLoopRunning();
             },
             syncMode: (mode) => {
                 if (mode === 'cinematic') {
                     tweeningCameraPreset = false;
                 }
+                ensureLoopRunning();
             },
             seekTo: (progress) => {
                 const clamped = Math.max(0, Math.min(0.999, progress));
@@ -244,20 +287,23 @@ export default function StudioHeroCanvas({
                 }
                 studio.update(animTime, clamped);
                 onProgressChangeRef.current?.(clamped);
+                ensureLoopRunning();
             },
             moveToPreset: (pos, target) => {
                 presetTargetPos.set(...pos);
                 presetTargetLook.set(...target);
                 tweeningCameraPreset = true;
+                ensureLoopRunning();
             },
             applyZoom: (factor) => {
-                // Smoothly dolly along current camera-to-target vector clamped cleanly between 1.1m and 4.6m
+                // Smoothly dolly along current camera-to-target vector clamped cleanly between 1.25m and 5.2m
                 const offset = camera.position.clone().sub(controls.target);
                 const dist = offset.length();
-                const nextDist = THREE.MathUtils.clamp(dist * factor, 1.15, 4.6);
+                const nextDist = THREE.MathUtils.clamp(dist * factor, 1.25, 5.2);
                 offset.setLength(nextDist);
                 camera.position.copy(controls.target).add(offset);
                 tweeningCameraPreset = false;
+                ensureLoopRunning();
             }
         };
 
@@ -268,31 +314,54 @@ export default function StudioHeroCanvas({
             camera.aspect = nw / nh;
             camera.updateProjectionMatrix();
             renderer.setSize(nw, nh);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, nw < 768 ? 1.5 : 2));
+            renderer.setPixelRatio(getAdaptiveDeviceConfig().dpr);
+            ensureLoopRunning();
         };
         window.addEventListener('resize', onResize, { passive: true });
 
-        // Main Frame Render Loop
-        let rafId;
+        // Demand-based frame render loop with automatic idle power-saving
+        let rafId = null;
         let lastTime = performance.now();
+        let idleFramesCount = 60;
+
+        const ensureLoopRunning = () => {
+            idleFramesCount = 45;
+            if (!rafId && !document.hidden) {
+                lastTime = performance.now();
+                rafId = requestAnimationFrame(renderLoop);
+            }
+        };
+
+        controls.addEventListener('change', ensureLoopRunning);
+
+        const onVisibilityChange = () => {
+            if (!document.hidden) {
+                ensureLoopRunning();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
 
         const renderLoop = () => {
-            rafId = requestAnimationFrame(renderLoop);
+            rafId = null;
+            if (document.hidden) return;
+
             const now = performance.now();
             const delta = Math.min(Math.max((now - lastTime) / 1000, 0), 0.05);
             lastTime = now;
-            if (document.hidden) {
-                return;
-            }
 
-            // ONLY advance character skeletal animation time when playing (and not reduced motion)!
-            if (isPlayingRef.current && !prefersReducedMotion) {
+            const activePlaying = isPlayingRef.current && !prefersReducedMotion;
+            if (activePlaying) {
                 animTime += delta;
+                idleFramesCount = 45;
+            } else if (tweeningCameraPreset) {
+                idleFramesCount = 45;
+            } else {
+                idleFramesCount--;
             }
 
             // Camera choreography ONLY runs in 'cinematic' mode AND when playing (or smoothly aligning)
             if (cameraModeRef.current === 'cinematic') {
-                if (isPlayingRef.current) {
+                if (activePlaying) {
                     const shot = evaluateCinematicCamera(movieProxy.progress);
                     camera.position.lerp(new THREE.Vector3(...shot.pos), 0.075);
                     controls.target.lerp(new THREE.Vector3(...shot.target), 0.075);
@@ -312,15 +381,22 @@ export default function StudioHeroCanvas({
             studio.update(animTime, movieProxy.progress);
 
             renderer.render(scene, camera);
+
+            // Continue loop only while active or settling damping
+            if (activePlaying || tweeningCameraPreset || idleFramesCount > 0) {
+                rafId = requestAnimationFrame(renderLoop);
+            }
         };
 
         // Initial render at t=0
         studio.update(0, 0);
-        renderLoop();
+        ensureLoopRunning();
 
         return () => {
-            cancelAnimationFrame(rafId);
+            if (rafId) cancelAnimationFrame(rafId);
             window.removeEventListener('resize', onResize);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            controls.removeEventListener('change', ensureLoopRunning);
             controls.removeEventListener('start', handleControlStart);
             masterTl.kill();
             controls.dispose();

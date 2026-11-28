@@ -25,11 +25,11 @@ const CHAPTERS = [
 ];
 
 const ORBIT_PRESETS = [
-    { label: 'Front', pos: [1.68, 0.42, 0.26], target: [-0.24, -0.08, 0.02] },
-    { label: 'Shoulder', pos: [0.76, 0.46, -1.28], target: [-0.16, -0.06, 0.12] },
-    { label: 'Left Side', pos: [1.95, 0.38, -0.15], target: [0.0, -0.08, -0.05] },
-    { label: 'Back', pos: [0.0, 0.52, -1.95], target: [0.0, -0.08, 0.05] },
-    { label: 'Right Side', pos: [-1.95, 0.38, -0.15], target: [0.0, -0.08, -0.05] }
+    { label: 'Front', pos: [1.99, 0.50, 0.30], target: [-0.24, -0.08, 0.02] },
+    { label: 'Shoulder', pos: [0.91, 0.54, -1.50], target: [-0.16, -0.06, 0.12] },
+    { label: 'Left Side', pos: [2.26, 0.45, -0.17], target: [0.0, -0.08, -0.05] },
+    { label: 'Back', pos: [0.0, 0.62, -2.27], target: [0.0, -0.08, 0.05] },
+    { label: 'Right Side', pos: [-2.26, 0.45, -0.17], target: [0.0, -0.08, -0.05] }
 ];
 
 export default function HeroCinematicSection({ onOpenLogin }) {

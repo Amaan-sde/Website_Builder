@@ -40,15 +40,25 @@ export class LaptopScreenTexture {
         this.rightTexture.colorSpace = THREE.SRGBColorSpace;
 
         this.lastDrawnProgress = -1;
+        this.lastDrawTime = 0;
     }
 
     /**
      * Draw all three workstation screens for normalized movie progress t in [0, 1].
      */
-    updateByProgress(t) {
+    updateByProgress(t, force = false) {
         const clamped = Math.max(0, Math.min(1, t));
         // Avoid redundant redraws when frozen / paused at exact same progress
-        if (Math.abs(clamped - this.lastDrawnProgress) < 0.0002) return;
+        if (!force && Math.abs(clamped - this.lastDrawnProgress) < 0.0002) return;
+
+        // Cross-device performance throttle: Cap canvas redrawing & texture uploads to ~20 FPS (every 48ms).
+        // On Windows and integrated GPUs, this eliminates massive PCIe texture upload bottlenecks!
+        const now = performance.now();
+        if (!force && (now - this.lastDrawTime < 48) && Math.abs(clamped - this.lastDrawnProgress) < 0.015) {
+            return;
+        }
+
+        this.lastDrawTime = now;
         this.lastDrawnProgress = clamped;
 
         this.drawMacBookScreen(clamped);

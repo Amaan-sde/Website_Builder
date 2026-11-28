@@ -41,12 +41,12 @@ export function buildMacBookPro(screenTexture, scale = 1.65) {
 
     // Materials
     const spaceBlackAluminum = new THREE.MeshPhysicalMaterial({
-        color: 0x20232b,
-        metalness: 0.9,
-        roughness: 0.28,
-        clearcoat: 0.35,
-        clearcoatRoughness: 0.25,
-        envMapIntensity: 1.25
+        color: 0x181a22,
+        metalness: 0.82,
+        roughness: 0.52, // Authentic Space Black anodized matte finish prevents harsh glare hotspots
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.55,
+        envMapIntensity: 0.45
     });
 
     const darkAnodized = new THREE.MeshStandardMaterial({
@@ -242,15 +242,15 @@ export function buildMacBookPro(screenTexture, scale = 1.65) {
     lidShell.castShadow = true;
     lidGroup.add(lidShell);
 
-    // Subtle Metallic Apple-inspired Emblem (Sleek Reflective Ring/Prism) on outer Lid Back
-    // Clearly visible when user orbits 360° behind the MacBook!
+    // Subtle Metallic Apple-inspired Emblem on outer Lid Back
+    // Satin metallic sheen without artificial bright white hotspot or excessive bloom
     const emblemMat = new THREE.MeshPhysicalMaterial({
-        color: 0xa5b4fc,
-        metalness: 1.0,
-        roughness: 0.08,
-        clearcoat: 1.0,
-        emissive: 0x4f46e5,
-        emissiveIntensity: 0.25
+        color: 0x94a3b8,
+        metalness: 0.88,
+        roughness: 0.35,
+        clearcoat: 0.4,
+        emissive: 0x1e1b4b,
+        emissiveIntensity: 0.03
     });
     const emblemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.001, 24), emblemMat);
     emblemMesh.rotation.x = Math.PI / 2;

@@ -39,195 +39,66 @@ function box(w, h, d, mat, rx = 0, ry = 0, rz = 0) {
     return m;
 }
 
-function poster(group, label, hexColor, hexAccent, x, y, z, ry, pw = 0.56, ph = 0.76) {
+const textureLoader = new THREE.TextureLoader();
+
+function buildImagePoster(group, textureUrl, x, y, z, ry, pw = 0.72, ph = 1.28, accentLight = null) {
     const pg = new THREE.Group();
     pg.position.set(x, y, z);
     pg.rotation.y = ry;
 
-    // Frame
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, metalness: 0.75, roughness: 0.3 });
-    const outerFrame = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.044, ph + 0.044, 0.018), frameMat);
+    // Gallery-grade bevel frame in matte obsidian & anodized gunmetal
+    const frameMat = new THREE.MeshStandardMaterial({
+        color: 0x12131a,
+        metalness: 0.7,
+        roughness: 0.32
+    });
+    const outerFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(pw + 0.048, ph + 0.048, 0.024),
+        frameMat
+    );
     outerFrame.castShadow = true;
+    outerFrame.receiveShadow = true;
     pg.add(outerFrame);
 
-    // Poster canvas
-    const canvas = document.createElement('canvas');
-    canvas.width  = 384;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-
-    // Background gradient
-    const bg = ctx.createLinearGradient(0, 0, 0, 512);
-    const c1 = new THREE.Color(hexColor);
-    const c2 = new THREE.Color(hexAccent);
-    bg.addColorStop(0, `rgb(${Math.round(c1.r*255)},${Math.round(c1.g*255)},${Math.round(c1.b*255)})`);
-    bg.addColorStop(1, `rgb(${Math.round(c2.r*255)},${Math.round(c2.g*255)},${Math.round(c2.b*255)})`);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 384, 512);
-
-    // Silhouette geometric shapes per hero
-    ctx.save();
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(192, 230, 110, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Hero symbol / icon
-    ctx.save();
-    ctx.globalAlpha = 0.72;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 14;
-    ctx.beginPath();
-    ctx.arc(192, 220, 68, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // Cross/star pattern for variety
-    ctx.save();
-    ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 9;
-    for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        ctx.beginPath();
-        ctx.moveTo(192, 220);
-        ctx.lineTo(192 + Math.cos(a) * 68, 220 + Math.sin(a) * 68);
-        ctx.stroke();
-    }
-    ctx.restore();
-
-    // MARVEL label
-    ctx.fillStyle = '#ff0000';
-    ctx.font = 'bold 28px Arial Black, Arial';
-    ctx.textAlign = 'center';
-    ctx.fillText('MARVEL', 192, 42);
-
-    // Hero name
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 36px Arial Black, Arial';
-    ctx.fillText(label.toUpperCase(), 192, 460);
-
-    ctx.font = 'bold 15px Arial';
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
-    ctx.fillText('STUDIOS', 192, 490);
-
-    // Decorative horizontal line
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(60, 410); ctx.lineTo(324, 410);
-    ctx.stroke();
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const display = new THREE.Mesh(
-        new THREE.PlaneGeometry(pw, ph),
-        new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+    // Inner matting border
+    const borderMat = new THREE.MeshStandardMaterial({
+        color: 0x1e2029,
+        metalness: 0.5,
+        roughness: 0.45
+    });
+    const innerBorder = new THREE.Mesh(
+        new THREE.BoxGeometry(pw + 0.012, ph + 0.012, 0.026),
+        borderMat
     );
-    display.position.z = 0.011;
-    pg.add(display);
+    pg.add(innerBorder);
 
-    // subtle poster-lighting point
-    const pl = new THREE.PointLight(hexColor, 0.22, 1.4);
-    pl.position.set(0, ph * 0.3, 0.3);
-    pg.add(pl);
-
-    group.add(pg);
-    return pg;
-}
-
-function bigPoster(group, title, label1, label2, label3, label4, x, y, z, ry) {
-    const pg = new THREE.Group();
-    pg.position.set(x, y, z);
-    pg.rotation.y = ry;
-
-    const pw = 1.12, ph = 0.72;
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, metalness: 0.75, roughness: 0.3 });
-    pg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(pw + 0.05, ph + 0.05, 0.022), frameMat), { castShadow: true }));
-
-    const canvas = document.createElement('canvas');
-    canvas.width  = 768;
-    canvas.height = 480;
-    const ctx = canvas.getContext('2d');
-
-    // Deep space gradient background
-    const bg = ctx.createLinearGradient(0, 0, 768, 480);
-    bg.addColorStop(0,   '#0a0015');
-    bg.addColorStop(0.4, '#0d0028');
-    bg.addColorStop(1,   '#1a0033');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 768, 480);
-
-    // Star field
-    ctx.save();
-    for (let i = 0; i < 90; i++) {
-        ctx.globalAlpha = Math.random() * 0.65 + 0.1;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(Math.random() * 768, Math.random() * 480, Math.random() * 1.4 + 0.3, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.restore();
-
-    // Golden circle motif
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    ctx.strokeStyle = '#f5a623';
-    ctx.lineWidth = 24;
-    ctx.beginPath(); ctx.arc(384, 240, 160, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 0.10;
-    ctx.beginPath(); ctx.arc(384, 240, 220, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-
-    // Avengers "A" symbol
-    ctx.save();
-    ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = '#f5a623';
-    ctx.lineWidth = 16;
-    ctx.beginPath();
-    ctx.moveTo(384, 110); ctx.lineTo(290, 310); ctx.lineTo(478, 310); ctx.closePath();
-    ctx.stroke();
-    ctx.globalAlpha = 0.35;
-    ctx.beginPath();
-    ctx.moveTo(316, 254); ctx.lineTo(452, 254);
-    ctx.stroke();
-    ctx.restore();
-
-    // MARVEL banner
-    ctx.fillStyle = '#e30613';
-    ctx.font = 'bold 32px Arial Black, Arial';
-    ctx.textAlign = 'center';
-    ctx.fillText('MARVEL STUDIOS', 384, 46);
-
-    // Avengers title
-    ctx.fillStyle = '#f5a623';
-    ctx.font = 'bold 56px Arial Black, Arial';
-    ctx.fillText(title, 384, 390);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    ctx.font = 'bold 20px Arial';
-    ctx.fillText(`${label1}  •  ${label2}  •  ${label3}  •  ${label4}`, 384, 430);
-
-    // Decorative rule
-    ctx.strokeStyle = '#f5a623';
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.5;
-    ctx.beginPath(); ctx.moveTo(80, 342); ctx.lineTo(688, 342); ctx.stroke();
-
-    const tex = new THREE.CanvasTexture(canvas);
+    // High-resolution poster graphic plane
+    const tex = textureLoader.load(textureUrl);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+
+    const posterMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.38,
+        metalness: 0.04,
+        envMapIntensity: 0.4
+    });
+
     const display = new THREE.Mesh(
         new THREE.PlaneGeometry(pw, ph),
-        new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+        posterMat
     );
     display.position.z = 0.014;
+    display.receiveShadow = true;
     pg.add(display);
 
-    const pl = new THREE.PointLight(0xf5a623, 0.35, 2.2);
-    pl.position.set(0, 0, 0.5);
-    pg.add(pl);
+    // Subtle soft gallery accent point light illuminating the poster artwork
+    if (accentLight) {
+        const spot = new THREE.PointLight(accentLight.color || 0xffffff, accentLight.intensity || 0.28, accentLight.dist || 2.2);
+        spot.position.set(0, ph * 0.35, 0.35);
+        pg.add(spot);
+    }
 
     group.add(pg);
     return pg;
@@ -721,31 +592,40 @@ export function buildDeveloperRoom(group) {
     // ── WINDOW (right wall, -X) ───────────────────────────────────────────────
     buildWindow(group, -halfW + 0.04, FLOOR_Y + 1.9, 1.2, Math.PI / 2);
 
-    // ── MARVEL POSTERS ────────────────────────────────────────────────────────
-    // Big Avengers poster — back wall, center-top
-    bigPoster(group,
-        'AVENGERS', 'IRON MAN', 'THOR', 'CAP', 'SPIDER',
-        0, FLOOR_Y + 2.4, halfD - 0.02, Math.PI
+    // ── MARVEL POSTERS (Real Pinterest Artwork Textures) ──────────────────────
+    // 1. Marvel Relics Shelf — Featured central showpiece on back wall
+    buildImagePoster(group, '/textures/posters/marvel_relics.jpg',
+        0, FLOOR_Y + 1.82, halfD - 0.02, Math.PI,
+        0.90, 1.60,
+        { color: 0x38bdf8, intensity: 0.32, dist: 2.5 }
     );
 
-    // Spider-Man — left wall (+X), near bookshelf
-    poster(group, 'Spider-Man', 0xa00000, 0x000066,
-        halfW - 0.04, FLOOR_Y + 2.1, 2.5, -Math.PI / 2
+    // 2. Captain America ("I Can Do This All Day") — back wall left
+    buildImagePoster(group, '/textures/posters/captain_america.jpg',
+        -2.15, FLOOR_Y + 1.80, halfD - 0.02, Math.PI,
+        0.68, 1.21,
+        { color: 0x93c5fd, intensity: 0.22, dist: 2.0 }
     );
 
-    // Iron Man — right wall (-X), above desk side
-    poster(group, 'Iron Man', 0xb22000, 0xc8820a,
-        -halfW + 0.04, FLOOR_Y + 2.1, 2.5, Math.PI / 2, 0.52, 0.72
+    // 3. Thor (Stormbreaker & Lightning) — back wall right
+    buildImagePoster(group, '/textures/posters/thor.jpg',
+        2.15, FLOOR_Y + 1.80, halfD - 0.02, Math.PI,
+        0.68, 1.21,
+        { color: 0x38bdf8, intensity: 0.25, dist: 2.0 }
     );
 
-    // Captain America — back wall left
-    poster(group, 'Cap', 0x003c8f, 0xb22222,
-        -1.9, FLOOR_Y + 1.8, halfD - 0.015, Math.PI, 0.46, 0.60
+    // 4. The Amazing Spider-Man Comic Collage — left wall (+X) near bookshelf
+    buildImagePoster(group, '/textures/posters/spiderman.jpg',
+        halfW - 0.02, FLOOR_Y + 1.82, 0.8, -Math.PI / 2,
+        0.80, 1.42,
+        { color: 0xf87171, intensity: 0.25, dist: 2.2 }
     );
 
-    // Thor — back wall right
-    poster(group, 'Thor', 0x003366, 0x888800,
-        2.0, FLOOR_Y + 1.8, halfD - 0.015, Math.PI, 0.46, 0.60
+    // 5. Doctor Doom vs Iron Man — right wall (-X)
+    buildImagePoster(group, '/textures/posters/ironman_doom.jpg',
+        -halfW + 0.02, FLOOR_Y + 1.82, -1.2, Math.PI / 2,
+        0.80, 1.42,
+        { color: 0xfbbf24, intensity: 0.25, dist: 2.2 }
     );
 
     // ── BOOKSHELF (left wall, +X) ─────────────────────────────────────────────
@@ -769,8 +649,6 @@ export function buildDeveloperRoom(group) {
     buildLEDStrip(group, 0, FLOOR_Y + 0.08, halfD - 0.12, ROOM_W * 0.6, 'x', 0x1d4ed8);
     // Ceiling edge LED strip
     buildLEDStrip(group, 0, CEIL_Y - 0.08, halfD - 0.06, ROOM_W * 0.5, 'x', 0x2563eb);
-    // Desk-back LED (glow behind monitors)
-    buildLEDStrip(group, 0, -0.05, 0.56, 1.8, 'x', 0x3b82f6);
 
     // ── CORNER DETAILS ────────────────────────────────────────────────────────
     // Small floating shelf with tech collectibles (right wall)

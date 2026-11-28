@@ -122,10 +122,7 @@ app.get('/metrics', async (req, res) => {
 });
 
 app.get('/site/:id', deployCtrl.servePublicSite);
-app.get('/site/:id/*', (req, res, next) => {
-    req.params.assetPath = req.params[0];
-    return deployCtrl.servePublicSite(req, res, next);
-});
+app.get('/site/:id/{*assetPath}', deployCtrl.servePublicSite);
 
 app.use('/api/', apiLimiter);
 app.use('/api/auth', authLimiter, authRouter);

@@ -114,50 +114,51 @@ export class CharacterStudioScene {
     }
 
     setupStudioLighting() {
-        // Warm overhead softbox key light sculpting face, hair & hoodie folds
-        const keyLight = new THREE.DirectionalLight(0xfff0e0, 1.95);
-        keyLight.position.set(2.2, 3.6, 2.6);
+        // Warm softbox key light sculpting face, hair, and hoodie folds with natural human skin tones
+        const keyLight = new THREE.DirectionalLight(0xfff3e6, 1.55);
+        keyLight.position.set(2.0, 3.4, 2.4);
         keyLight.castShadow = true;
-        keyLight.shadow.mapSize.set(2048, 2048);
+        keyLight.shadow.mapSize.set(1536, 1536);
         keyLight.shadow.camera.near = 0.5;
-        keyLight.shadow.camera.far = 12;
-        keyLight.shadow.camera.left = -2.5;
-        keyLight.shadow.camera.right = 2.5;
-        keyLight.shadow.camera.top = 2.5;
-        keyLight.shadow.camera.bottom = -2.5;
-        keyLight.shadow.bias = -0.0005;
+        keyLight.shadow.camera.far = 10;
+        keyLight.shadow.camera.left = -2.2;
+        keyLight.shadow.camera.right = 2.2;
+        keyLight.shadow.camera.top = 2.2;
+        keyLight.shadow.camera.bottom = -2.2;
+        keyLight.shadow.bias = -0.0004;
         this.scene.add(keyLight);
 
-        // Cool royal-blue rim light sculpting back of hoodie, hair, & Space Black MacBook bevels
-        const rimLight = new THREE.DirectionalLight(0x60a5fa, 2.5);
-        rimLight.position.set(-2.5, 2.4, -2.5);
+        // Soft, subtle hair and shoulder rim light — repositioned to graze only hair crown and hoodie collar,
+        // preventing harsh, artificial light or glare from washing over the MacBook lid
+        const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+        rimLight.position.set(-1.8, 3.2, -3.2);
         this.scene.add(rimLight);
 
-        // Subtle studio fill from side
-        const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.85);
-        fillLight.position.set(-2.4, 1.5, 2.2);
+        // Gentle studio fill from front-left
+        const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.65);
+        fillLight.position.set(-2.2, 1.6, 2.0);
         this.scene.add(fillLight);
 
-        // Gentle eye & glasses catchlight
-        const faceAccent = new THREE.PointLight(0xfef3c7, 0.45, 2.8);
-        faceAccent.position.set(0.55, 0.42, 0.85);
+        // Gentle eye & skin catchlight
+        const faceAccent = new THREE.PointLight(0xffedd5, 0.38, 2.6);
+        faceAccent.position.set(0.50, 0.42, 0.80);
         this.scene.add(faceAccent);
 
         // Screen light bouncing softly off character hands, chin, and blue-light lenses
-        this.screenLight = new THREE.PointLight(0x60a5fa, 1.35, 1.9);
+        this.screenLight = new THREE.PointLight(0x60a5fa, 0.95, 1.7);
         this.screenLight.position.set(0.05, 0.02, 0.05);
         this.group.add(this.screenLight);
 
         // Subtle wing monitor bounce fills
-        const leftMonBounce = new THREE.PointLight(0x3b82f6, 0.6, 1.5);
+        const leftMonBounce = new THREE.PointLight(0x3b82f6, 0.45, 1.4);
         leftMonBounce.position.set(0.65, 0.08, 0.32);
         this.group.add(leftMonBounce);
 
-        const rightMonBounce = new THREE.PointLight(0x0ea5e9, 0.6, 1.5);
+        const rightMonBounce = new THREE.PointLight(0x0ea5e9, 0.45, 1.4);
         rightMonBounce.position.set(-0.65, 0.08, 0.25);
         this.group.add(rightMonBounce);
 
-        const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.52);
+        const hemi = new THREE.HemisphereLight(0xe0e7ff, 0x0a0f1d, 0.48);
         this.scene.add(hemi);
     }
 
@@ -538,11 +539,11 @@ export class CharacterStudioScene {
         tagPlane.position.set(-0.04, 0.082, 0);
         holoButton.add(tagPlane);
 
-        const beamGeo = new THREE.CylinderGeometry(0.01, 0.12, 0.28, 16, 1, true);
+        const beamGeo = new THREE.CylinderGeometry(0.01, 0.10, 0.22, 16, 1, true);
         const beamMat = new THREE.MeshBasicMaterial({
             color: 0xa855f7,
             transparent: true,
-            opacity: 0.22,
+            opacity: 0.08, // Subtle ethereal beam without casting bright glare on laptop
             side: THREE.DoubleSide,
             blending: THREE.AdditiveBlending,
             depthWrite: false
