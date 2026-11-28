@@ -235,7 +235,7 @@ const bundleWebsite = (files, framework) => {
     window.accentGradient = 'from-indigo-500 via-purple-500 to-pink-500';
     window.primary = '#6366f1';
     window.secondary = '#a855f7';
-    window.brand = 'Nexus AI';
+    window.brand = 'Code2Cloud AI';
 
     // Error Boundary
     class ErrorBoundary extends React.Component {
@@ -306,22 +306,26 @@ exports.deployProject = async (req, res) => {
         }
 
         const host = req.get('host');
-        const protocol = req.protocol;
+        const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
         const liveUrl = `${protocol}://${host}/site/${project._id}`;
 
         project.status = 'published';
         project.isPublic = true;
         project.deploymentUrl = liveUrl;
-        project.deploymentProvider = 'genweb-edge';
+        project.deploymentProvider = 'code2cloud-edge';
         project.lastEditedAt = new Date();
         await project.save();
 
-        await ProjectVersion.create({
-            project: project._id,
-            label: `Deployment ${new Date().toLocaleDateString()}`,
-            snapshot: files.map(f => ({ path: f.path, content: f.content, language: f.language })),
-            triggeredBy: 'deploy'
-        });
+        try {
+            await ProjectVersion.create({
+                project: project._id,
+                label: `Deployment ${new Date().toLocaleDateString()}`,
+                snapshot: files.map(f => ({ path: f.path, content: f.content, language: f.language || 'html' })),
+                triggeredBy: 'deploy'
+            });
+        } catch (versionErr) {
+            console.warn('[Deploy] Non-fatal ProjectVersion snapshot warning:', versionErr.message);
+        }
 
         return res.json({
             message: 'Website deployed successfully',
@@ -329,7 +333,8 @@ exports.deployProject = async (req, res) => {
             project
         });
     } catch (err) {
-        return res.status(500).json({ message: 'Deployment failed' });
+        console.error('[Deploy] deployProject error:', err);
+        return res.status(500).json({ message: err.message || 'Deployment failed' });
     }
 };
 
@@ -347,13 +352,15 @@ exports.unpublishProject = async (req, res) => {
 
         return res.json({ message: 'Project unpublished', project });
     } catch (err) {
-        return res.status(500).json({ message: 'Failed to unpublish project' });
+        console.error('[Deploy] unpublishProject error:', err);
+        return res.status(500).json({ message: err.message || 'Failed to unpublish project' });
     }
 };
 
 exports.servePublicSite = async (req, res) => {
     try {
-        const { id, assetPath } = req.params;
+        const { id } = req.params;
+        const assetPath = req.params.assetPath || req.params[0];
         const project = await Project.findById(id).lean();
 
         if (!project) {
@@ -386,14 +393,17 @@ exports.servePublicSite = async (req, res) => {
         const mimeTypes = {
             css: 'text/css; charset=utf-8',
             js: 'application/javascript; charset=utf-8',
+            jsx: 'application/javascript; charset=utf-8',
             json: 'application/json; charset=utf-8',
-            html: 'text/html; charset=utf-8'
+            html: 'text/html; charset=utf-8',
+            svg: 'image/svg+xml'
         };
         const ext = cleanPath.split('.').pop().toLowerCase();
         res.setHeader('Content-Type', mimeTypes[ext] || 'text/plain; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=120');
         return res.send(targetFile.content);
     } catch (err) {
+        console.error('[Deploy] servePublicSite error:', err);
         return res.status(500).send(renderErrorPage('Server Error', 'Failed to render published site.'));
     }
 };
@@ -403,7 +413,7 @@ const renderErrorPage = (title, message) => `<!DOCTYPE html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title} — GenWeb</title>
+    <title>${title} — Code2Cloud</title>
     <style>
         body {
             margin: 0;
@@ -443,7 +453,7 @@ const renderErrorPage = (title, message) => `<!DOCTYPE html>
     <div class="card">
         <h1>${title}</h1>
         <p>${message}</p>
-        <a href="http://localhost:5173">Back to GenWeb</a>
+        <a href="/">Back to Code2Cloud</a>
     </div>
 </body>
 </html>`;

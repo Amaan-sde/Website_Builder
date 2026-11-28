@@ -18,7 +18,7 @@ const versionSchema = new mongoose.Schema({
     }],
     triggeredBy: {
         type: String,
-        enum: ['user', 'ai', 'auto'],
+        enum: ['user', 'ai', 'auto', 'deploy', 'github_import'],
         default: 'auto'
     },
     prompt: {

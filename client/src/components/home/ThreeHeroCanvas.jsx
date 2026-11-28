@@ -276,7 +276,7 @@ export default function ThreeHeroCanvas() {
         // Render / Animation Loop
         // -------------------------------------------------------------
         let animationFrameId;
-        let clock = new THREE.Clock();
+        const startTime = performance.now();
 
         const animate = () => {
             animationFrameId = requestAnimationFrame(animate);
@@ -284,7 +284,7 @@ export default function ThreeHeroCanvas() {
             // Skip rendering if not visible
             if (document.hidden) return;
 
-            const elapsedTime = clock.getElapsedTime();
+            const elapsedTime = (performance.now() - startTime) / 1000;
 
             // Smooth mouse interpolation (Damping lerp)
             currentMouseX += (targetMouseX - currentMouseX) * 0.05;

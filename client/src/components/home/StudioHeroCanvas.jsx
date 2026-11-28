@@ -151,7 +151,7 @@ export default function StudioHeroCanvas({
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.1;
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
         container.appendChild(renderer.domElement);
 
         // HDR Studio Environment reflections (makes skin, MacBook Pro, suit, & sunglasses look photoreal!)
@@ -274,16 +274,16 @@ export default function StudioHeroCanvas({
 
         // Main Frame Render Loop
         let rafId;
-        const clock = new THREE.Clock();
+        let lastTime = performance.now();
 
         const renderLoop = () => {
             rafId = requestAnimationFrame(renderLoop);
+            const now = performance.now();
+            const delta = Math.min(Math.max((now - lastTime) / 1000, 0), 0.05);
+            lastTime = now;
             if (document.hidden) {
-                clock.getDelta(); // flush delta so resuming doesn't jump
                 return;
             }
-
-            const delta = Math.min(clock.getDelta(), 0.05);
 
             // ONLY advance character skeletal animation time when playing (and not reduced motion)!
             if (isPlayingRef.current && !prefersReducedMotion) {
