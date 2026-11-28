@@ -25,8 +25,13 @@ const projectSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['draft', 'validating', 'building', 'deploying', 'published', 'failed'],
+        enum: ['draft', 'generating', 'validating', 'building', 'deploying', 'published', 'failed'],
         default: 'draft'
+    },
+    initialPrompt: {
+        type: String,
+        default: '',
+        maxlength: 100000
     },
     deploymentUrl: {
         type: String,

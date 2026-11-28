@@ -913,9 +913,11 @@ export default function Workspace() {
     const [generationStep, setGenerationStep] = useState(0);
     const [generationStatus, setGenerationStatus] = useState('');
     const [streamingFile, setStreamingFile] = useState(null);
+    const [streamedFilesList, setStreamedFilesList] = useState([]);
     const [versions, setVersions] = useState([]);
     const [showVersions, setShowVersions] = useState(false);
     const [loadingProject, setLoadingProject] = useState(true);
+    const [projectLoadError, setProjectLoadError] = useState(null);
     const [publishing, setPublishing] = useState(false);
     const [showPublishModal, setShowPublishModal] = useState(false);
     const [previewKey, setPreviewKey] = useState(1);
@@ -1030,15 +1032,22 @@ export default function Workspace() {
     const loadProject = useCallback(async () => {
         try {
             setLoadingProject(true);
+            setProjectLoadError(null);
             const { data } = await api.get(`/api/projects/${projectId}`);
-            setProject(data.project);
+            const projectObj = data?.project || data;
+            if (!projectObj || !projectObj._id) {
+                throw new Error('Project not found or invalid response');
+            }
+            setProject(projectObj);
 
-            const fileList = data.files || [];
+            const fileList = data.files || projectObj.files || [];
             setFiles(fileList);
 
             const contentsMap = {};
             fileList.forEach(f => {
-                contentsMap[f.path] = f.content || '';
+                if (f && f.path) {
+                    contentsMap[f.path] = f.content || '';
+                }
             });
             setFileContents(contentsMap);
 
@@ -1049,12 +1058,12 @@ export default function Workspace() {
                 setOpenTabs(prev => prev.includes(targetFile.path) ? prev : [...prev, targetFile.path]);
             }
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to load project');
-            navigate('/dashboard');
+            console.error('Failed to load project:', err);
+            setProjectLoadError(err.response?.data?.message || err.message || 'Failed to load project');
         } finally {
             setLoadingProject(false);
         }
-    }, [projectId, selectOptimalActiveFile, navigate, activeFile]);
+    }, [projectId, selectOptimalActiveFile, activeFile]);
 
     useEffect(() => {
         loadProject();
@@ -1322,113 +1331,267 @@ export default function Workspace() {
     }, [isInspectorActive]);
 
     // -------------------------------------------------------------
-    // AI ASSISTANT CHAT HANDLER
+    // AI GENERATION & MODIFICATION STREAMING PIPELINE
     // -------------------------------------------------------------
-    const handleSendChat = async (e) => {
-        e?.preventDefault();
-        const prompt = chatInput.trim();
-        if (!prompt || generating) return;
+    const startAiGeneration = useCallback(async (promptText, frameworkType = 'react', isInitial = false) => {
+        if (!promptText || generating) return;
+        const prompt = promptText.trim();
+        if (!prompt) return;
 
-        const userMessage = { role: 'user', content: prompt };
-        setMessages(prev => [...prev, userMessage]);
-        setChatInput('');
         setGenerating(true);
-        setGenerationStep(0);
-        setGenerationStatus('Analyzing request & code components...');
+        setGenerationStep(1);
+        setGenerationStatus('Analyzing prompt & design system requirements...');
+        setLeftSidebarTab('assistant');
+        setShowLeftSidebar(true);
+        setStreamedFilesList([]);
 
-        const assistantMessage = { role: 'assistant', content: '', thinking: true };
-        setMessages(prev => [...prev, assistantMessage]);
+        // Add user prompt to messages
+        setMessages(prev => {
+            const hasSameRecent = prev.length > 0 && prev[prev.length - 1].content === prompt;
+            if (hasSameRecent) return prev;
+            return [...prev, { role: 'user', content: prompt }];
+        });
+
+        // Add assistant thinking state
+        setMessages(prev => [...prev, { role: 'assistant', content: '', thinking: true }]);
+
+        // Persist active generation in localStorage for resilience against refreshes
+        try {
+            localStorage.setItem(`c2c_active_gen_${projectId}`, JSON.stringify({
+                prompt,
+                framework: frameworkType,
+                timestamp: Date.now()
+            }));
+        } catch (e) {
+            console.warn('Could not cache active generation:', e);
+        }
 
         try {
             const token = localStorage.getItem('token');
-            const res = await fetch(`${serverUrl}/api/generate/chat`, {
+            const isFirstBuild = isInitial || files.length === 0;
+            const endpoint = isFirstBuild
+                ? `${serverUrl}/api/generate/website`
+                : `${serverUrl}/api/generate/chat`;
+
+            const payload = isFirstBuild
+                ? { prompt, projectId, framework: frameworkType || project?.framework || 'react' }
+                : { prompt, projectId };
+
+            const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
                 },
-                body: JSON.stringify({
-                    projectId,
-                    prompt
-                })
+                credentials: 'include',
+                body: JSON.stringify(payload)
             });
 
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.message || 'Chat generation failed');
+                throw new Error(errData.message || 'Generation request failed');
             }
 
             const reader = res.body.getReader();
             const decoder = new TextDecoder();
+            let buffer = '';
             let finalSummary = '';
-            let changedFiles = [];
+            let changedFilesList = [];
 
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
 
-                const chunk = decoder.decode(value, { stream: true });
-                const lines = chunk.split('\n');
+                buffer += decoder.decode(value, { stream: true });
+                const parts = buffer.split('\n\n');
+                buffer = parts.pop() || '';
 
-                for (const line of lines) {
-                    if (!line.startsWith('data: ')) continue;
-                    const jsonStr = line.slice(6).trim();
-                    if (!jsonStr) continue;
+                for (const part of parts) {
+                    if (!part.trim()) continue;
+                    const lines = part.split('\n');
+                    let event = 'message';
+                    let dataStr = '';
+
+                    for (const line of lines) {
+                        const trimmedLine = line.trim();
+                        if (trimmedLine.startsWith('event:')) {
+                            event = trimmedLine.slice(6).trim();
+                        } else if (trimmedLine.startsWith('data:')) {
+                            dataStr = trimmedLine.slice(5).trim();
+                        }
+                    }
+
+                    if (!dataStr) continue;
 
                     try {
-                        const parsed = JSON.parse(jsonStr);
-                        const { event, data } = parsed;
+                        const parsed = JSON.parse(dataStr);
+                        const eventType = parsed.event || event;
+                        const eventPayload = parsed.data !== undefined ? parsed.data : parsed;
 
-                        if (event === 'status') {
-                            setGenerationStatus(parsed.status || '');
-                            if (parsed.step) setGenerationStep(parsed.step);
-                        } else if (event === 'file_writing') {
-                            setStreamingFile(parsed.file?.path);
-                        } else if (event === 'file_saved') {
-                            const f = parsed.file;
-                            if (f && f.path) {
+                        if (eventType === 'status') {
+                            const msg = eventPayload.message || eventPayload.status || '';
+                            if (msg) setGenerationStatus(msg);
+                            if (eventPayload.step) setGenerationStep(eventPayload.step);
+                        } else if (eventType === 'file' || eventType === 'file_saved' || eventType === 'file_writing') {
+                            const filePath = eventPayload.path || eventPayload.file?.path;
+                            const content = eventPayload.content !== undefined ? eventPayload.content : eventPayload.file?.content;
+                            const op = eventPayload.operation || 'create';
+
+                            if (filePath && op !== 'delete' && content !== undefined) {
+                                setStreamingFile(filePath);
+                                setStreamedFilesList(prev => prev.includes(filePath) ? prev : [...prev, filePath]);
+
                                 pushHistorySnapshot({ ...fileContents });
+
                                 setFileContents(prev => ({
                                     ...prev,
-                                    [f.path]: f.content
+                                    [filePath]: content
                                 }));
-                                if (activeFile?.path === f.path) {
-                                    setFileContent(f.content);
+
+                                setFiles(prev => {
+                                    const exists = prev.some(f => f.path === filePath);
+                                    if (exists) {
+                                        return prev.map(f => f.path === filePath ? { ...f, content } : f);
+                                    }
+                                    return [...prev, {
+                                        path: filePath,
+                                        content,
+                                        language: eventPayload.language || detectLang(filePath)
+                                    }];
+                                });
+
+                                // Live editor switch to prominent file as code streams
+                                setActiveFile(prev => {
+                                    if (!prev || filePath === 'src/App.jsx' || (filePath === 'index.html' && !prev.path.endsWith('.jsx'))) {
+                                        setFileContent(content);
+                                        setOpenTabs(tabs => tabs.includes(filePath) ? tabs : [...tabs, filePath]);
+                                        return { path: filePath, content, language: eventPayload.language || detectLang(filePath) };
+                                    }
+                                    if (prev.path === filePath) {
+                                        setFileContent(content);
+                                    }
+                                    return prev;
+                                });
+                            } else if (filePath && op === 'delete') {
+                                setFileContents(prev => {
+                                    const next = { ...prev };
+                                    delete next[filePath];
+                                    return next;
+                                });
+                                setFiles(prev => prev.filter(f => f.path !== filePath));
+                            }
+                        } else if (eventType === 'complete') {
+                            finalSummary = eventPayload.summary || 'Website generated successfully!';
+                            changedFilesList = eventPayload.files || eventPayload.filesChanged || [];
+                            if (Array.isArray(eventPayload.files) && eventPayload.files.length > 0) {
+                                const newMap = {};
+                                eventPayload.files.forEach(f => {
+                                    if (f.path && f.content !== undefined) {
+                                        newMap[f.path] = f.content;
+                                    }
+                                });
+                                setFileContents(prev => ({ ...prev, ...newMap }));
+                                setFiles(eventPayload.files);
+                                const best = selectOptimalActiveFile(eventPayload.files, null);
+                                if (best) {
+                                    setActiveFile(best);
+                                    setFileContent(newMap[best.path] || best.content || '');
+                                    setOpenTabs(prev => prev.includes(best.path) ? prev : [...prev, best.path]);
                                 }
                             }
-                        } else if (event === 'complete') {
-                            finalSummary = parsed.summary;
-                            changedFiles = parsed.filesChanged || [];
-                        } else if (event === 'error') {
-                            throw new Error(parsed.message);
+                        } else if (eventType === 'error') {
+                            throw new Error(eventPayload.message || 'Generation encountered an error');
                         }
                     } catch (parseErr) {
-                        if (parseErr.message && !parseErr.message.includes('JSON')) throw parseErr;
+                        console.warn('SSE line parse issue:', parseErr);
                     }
                 }
             }
 
+            // Cleanup active gen storage on success
+            try {
+                localStorage.removeItem(`c2c_active_gen_${projectId}`);
+            } catch (_) {}
+
             setMessages(prev => prev.map((m, i) =>
                 i === prev.length - 1 && m.thinking
-                    ? { role: 'assistant', content: finalSummary || 'Changes applied successfully.', filesChanged }
+                    ? {
+                        role: 'assistant',
+                        content: finalSummary || 'Application components engineered and compiled successfully.',
+                        filesChanged: changedFilesList
+                      }
                     : m
             ));
 
             setPreviewKey(k => k + 1);
-            toast.success('Modifications applied');
+            toast.success('Website generated successfully!', { icon: '🚀' });
         } catch (err) {
-            toast.error(err.message || 'Edit failed');
+            console.error('Generation failure:', err);
+            toast.error(err.message || 'Generation failed');
             setMessages(prev => prev.map((m, i) =>
                 i === prev.length - 1 && m.thinking
-                    ? { role: 'assistant', content: 'Edit failed: ' + err.message, error: true }
+                    ? {
+                        role: 'assistant',
+                        content: `Generation interrupted: ${err.message}`,
+                        error: true,
+                        retryPrompt: prompt
+                      }
                     : m
             ));
+            try {
+                localStorage.removeItem(`c2c_active_gen_${projectId}`);
+            } catch (_) {}
         } finally {
             setGenerating(false);
             setStreamingFile(null);
-            setTimeout(() => setGenerationStatus(''), 4000);
+            setTimeout(() => setGenerationStatus(''), 5000);
         }
+    }, [generating, projectId, files.length, serverUrl, project?.framework, selectOptimalActiveFile, pushHistorySnapshot, fileContents]);
+
+    // Handle prompt submission in AI Assistant
+    const handleSendChat = async (e) => {
+        e?.preventDefault();
+        const prompt = chatInput.trim();
+        if (!prompt || generating) return;
+        setChatInput('');
+        await startAiGeneration(prompt, project?.framework || 'react', false);
     };
+
+    // Auto-Generation on Mount from Navigation state, localStorage, or project status
+    useEffect(() => {
+        if (!project || loadingProject || generationTriggered.current) return;
+
+        // 1. Check navigation state from Dashboard
+        if (location.state?.autoGenerate && location.state?.prompt) {
+            generationTriggered.current = true;
+            const prompt = location.state.prompt;
+            const framework = location.state.framework || project.framework || 'react';
+            window.history.replaceState({}, '');
+            startAiGeneration(prompt, framework, true);
+            return;
+        }
+
+        // 2. Check localStorage cached active generation (resilient resume)
+        try {
+            const rawCached = localStorage.getItem(`c2c_active_gen_${projectId}`);
+            if (rawCached) {
+                const cached = JSON.parse(rawCached);
+                if (cached.prompt && (Date.now() - (cached.timestamp || 0) < 10 * 60 * 1000)) {
+                    generationTriggered.current = true;
+                    startAiGeneration(cached.prompt, cached.framework || project.framework || 'react', files.length === 0);
+                    return;
+                }
+            }
+        } catch (e) {
+            console.warn('Cache check error:', e);
+        }
+
+        // 3. Project status === 'generating' and has initialPrompt
+        if (project.status === 'generating' && project.initialPrompt && files.length === 0) {
+            generationTriggered.current = true;
+            startAiGeneration(project.initialPrompt, project.framework || 'react', true);
+        }
+    }, [project, loadingProject, location.state, projectId, files.length, startAiGeneration]);
 
     const handleExportZip = async () => {
         try {
@@ -1568,6 +1731,72 @@ export default function Workspace() {
             setGithubImporting(false);
         }
     };
+
+    if (loadingProject) {
+        return (
+            <div className="h-screen w-screen flex flex-col bg-[#07090e] text-slate-100 font-sans overflow-hidden select-none">
+                {/* Skeleton Header */}
+                <header className="h-14 border-b border-white/[0.08] bg-[#090b12] px-4 flex items-center justify-between shrink-0">
+                    <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-white/[0.06] animate-pulse" />
+                        <div className="w-36 h-4 rounded-lg bg-white/[0.06] animate-pulse" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <div className="w-24 h-7 rounded-lg bg-white/[0.06] animate-pulse" />
+                        <div className="w-20 h-7 rounded-lg bg-white/[0.06] animate-pulse" />
+                    </div>
+                </header>
+                {/* Skeleton Arena */}
+                <div className="flex-1 flex overflow-hidden">
+                    <div className="w-72 h-full border-r border-white/[0.08] bg-[#090b12] p-4 space-y-3">
+                        <div className="w-28 h-4 rounded bg-white/[0.06] animate-pulse" />
+                        <div className="w-full h-8 rounded-lg bg-white/[0.04] animate-pulse" />
+                        <div className="w-full h-8 rounded-lg bg-white/[0.04] animate-pulse" />
+                        <div className="w-full h-8 rounded-lg bg-white/[0.04] animate-pulse" />
+                    </div>
+                    <div className="flex-1 flex flex-col items-center justify-center bg-[#05060a]">
+                        <div className="relative flex flex-col items-center">
+                            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 flex items-center justify-center mb-4 shadow-xl">
+                                <Sparkles className="w-8 h-8 text-indigo-400 animate-pulse" />
+                            </div>
+                            <h2 className="text-base font-semibold text-slate-200 mb-1">Loading Studio Workspace</h2>
+                            <p className="text-xs text-slate-400 font-mono">Initializing virtual environment & project state...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (projectLoadError) {
+        return (
+            <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#07090e] text-slate-100 p-6 select-none">
+                <div className="max-w-md w-full bg-[#0d101a] border border-rose-500/30 rounded-2xl p-6 shadow-2xl text-center">
+                    <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto mb-4">
+                        <AlertCircle className="w-6 h-6" />
+                    </div>
+                    <h2 className="text-lg font-bold text-white mb-2">Project Unavailable</h2>
+                    <p className="text-xs text-slate-400 mb-6 leading-relaxed">
+                        {projectLoadError}
+                    </p>
+                    <div className="flex items-center justify-center gap-3">
+                        <button
+                            onClick={loadProject}
+                            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition-all shadow-md"
+                        >
+                            Retry Connection
+                        </button>
+                        <button
+                            onClick={() => navigate('/dashboard')}
+                            className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-slate-300 transition-all border border-white/[0.08]"
+                        >
+                            Return to Dashboard
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="h-screen w-screen flex flex-col bg-[#07090e] text-slate-100 font-sans overflow-hidden select-none">
@@ -1904,8 +2133,71 @@ export default function Workspace() {
                                                     <div className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs shrink-0 font-bold ${msg.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-indigo-300 border border-white/10'}`}>
                                                         {msg.role === 'user' ? user?.userName?.[0]?.toUpperCase() || 'U' : '✨'}
                                                     </div>
-                                                    <div className={`max-w-[85%] rounded-2xl p-3 text-xs leading-relaxed ${msg.role === 'user' ? 'bg-indigo-600 text-white rounded-tr-none' : 'bg-white/[0.05] text-slate-200 border border-white/[0.08] rounded-tl-none'}`}>
-                                                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                                                    <div className={`max-w-[85%] rounded-2xl p-3 text-xs leading-relaxed ${
+                                                        msg.role === 'user'
+                                                            ? 'bg-indigo-600 text-white rounded-tr-none'
+                                                            : msg.error
+                                                            ? 'bg-rose-950/40 text-rose-200 border border-rose-500/30 rounded-tl-none'
+                                                            : 'bg-white/[0.05] text-slate-200 border border-white/[0.08] rounded-tl-none'
+                                                    }`}>
+                                                        {msg.thinking ? (
+                                                            <div className="space-y-2 py-1">
+                                                                <div className="flex items-center gap-2 text-indigo-300 font-medium">
+                                                                    <div className="w-3.5 h-3.5 border-2 border-indigo-400/30 border-t-indigo-400 rounded-full animate-spin" />
+                                                                    <span>{generationStatus || 'Synthesizing application components...'}</span>
+                                                                </div>
+                                                                <div className="w-full bg-white/10 h-1 rounded-full overflow-hidden">
+                                                                    <div
+                                                                        className="h-full bg-indigo-500 transition-all duration-300"
+                                                                        style={{ width: `${Math.max(20, (generationStep / 4) * 100)}%` }}
+                                                                    />
+                                                                </div>
+                                                                {streamingFile && (
+                                                                    <div className="text-[11px] font-mono text-slate-400 flex items-center gap-1.5">
+                                                                        <FileCode className="w-3 h-3 text-cyan-400" />
+                                                                        <span>Writing {streamingFile}...</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                <p className="whitespace-pre-wrap">{msg.content}</p>
+                                                                {msg.error && msg.retryPrompt && (
+                                                                    <button
+                                                                        onClick={() => startAiGeneration(msg.retryPrompt, project?.framework || 'react', false)}
+                                                                        className="mt-2.5 px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-semibold text-[11px] flex items-center gap-1.5 transition-colors"
+                                                                    >
+                                                                        <RotateCw className="w-3 h-3" />
+                                                                        <span>Retry Prompt</span>
+                                                                    </button>
+                                                                )}
+                                                                {msg.filesChanged && msg.filesChanged.length > 0 && (
+                                                                    <div className="mt-2.5 pt-2 border-t border-white/[0.08] space-y-1">
+                                                                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                                                            Files Updated ({msg.filesChanged.length})
+                                                                        </div>
+                                                                        <div className="flex flex-wrap gap-1">
+                                                                            {msg.filesChanged.map((fc, fIdx) => {
+                                                                                const pathStr = typeof fc === 'string' ? fc : fc.path;
+                                                                                return (
+                                                                                    <button
+                                                                                        key={fIdx}
+                                                                                        onClick={() => {
+                                                                                            const matched = files.find(f => f.path === pathStr) || { path: pathStr };
+                                                                                            openFile(matched);
+                                                                                        }}
+                                                                                        className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white border border-white/5 transition-colors flex items-center gap-1"
+                                                                                    >
+                                                                                        <Check className="w-2.5 h-2.5 text-emerald-400" />
+                                                                                        <span>{pathStr}</span>
+                                                                                    </button>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </div>
                                             ))
@@ -2173,14 +2465,101 @@ export default function Workspace() {
                                         boxShadow: viewport !== 'desktop' ? '0 25px 70px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.1)' : 'none'
                                     }}
                                 >
-                                    <iframe
-                                        ref={iframeRef}
-                                        key={previewKey}
-                                        srcDoc={bundledHtml}
-                                        title="Website Live Preview"
-                                        className="w-full h-full border-none bg-[#08090d]"
-                                        sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
-                                    />
+                                    {files.length === 0 ? (
+                                        generating ? (
+                                            /* Active Generation HUD in Empty Canvas */
+                                            <div className="w-full h-full flex flex-col items-center justify-center p-8 bg-[#090b14] relative overflow-hidden">
+                                                <div className="absolute w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
+                                                <div className="relative max-w-lg w-full text-center space-y-6 z-10">
+                                                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-500/20 via-indigo-500/20 to-purple-500/20 border border-indigo-500/40 flex items-center justify-center mx-auto shadow-2xl shadow-indigo-500/20">
+                                                        <Sparkles className="w-8 h-8 text-indigo-400 animate-pulse" />
+                                                    </div>
+                                                    <div>
+                                                        <h3 className="text-lg font-bold text-white mb-1">Synthesizing Your Web Application</h3>
+                                                        <p className="text-xs text-indigo-300 font-mono tracking-wide">{generationStatus || 'Analyzing requirements & engineering source files...'}</p>
+                                                    </div>
+                                                    <div className="w-full bg-white/[0.06] h-1.5 rounded-full overflow-hidden border border-white/[0.06]">
+                                                        <div
+                                                            className="h-full bg-gradient-to-r from-cyan-500 via-indigo-500 to-purple-500 transition-all duration-500"
+                                                            style={{ width: `${Math.max(15, (generationStep / 4) * 100)}%` }}
+                                                        />
+                                                    </div>
+                                                    {streamedFilesList.length > 0 && (
+                                                        <div className="bg-[#05070d]/80 border border-white/[0.08] rounded-xl p-3 text-left max-h-40 overflow-y-auto space-y-1.5 font-mono text-xs">
+                                                            <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider mb-1">Created Components:</div>
+                                                            {streamedFilesList.map((fPath, idx) => (
+                                                                <div key={idx} className="flex items-center gap-2 text-slate-300">
+                                                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                                                    <span className="truncate">{fPath}</span>
+                                                                    {streamingFile === fPath && (
+                                                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 animate-pulse ml-auto">streaming</span>
+                                                                    )}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            /* Interactive Empty Canvas Starter */
+                                            <div className="w-full h-full flex flex-col items-center justify-center p-8 bg-[#090b14] relative overflow-hidden">
+                                                <div className="absolute w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
+                                                <div className="relative max-w-lg w-full text-center space-y-6 z-10">
+                                                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-500/20 via-indigo-500/20 to-purple-500/20 border border-white/10 flex items-center justify-center mx-auto shadow-2xl">
+                                                        <Rocket className="w-8 h-8 text-cyan-400" />
+                                                    </div>
+                                                    <div>
+                                                        <h3 className="text-xl font-bold text-white mb-2">Workspace Studio Ready</h3>
+                                                        <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
+                                                            Select a bespoke architecture starter below or use the AI Assistant to generate your application.
+                                                        </p>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+                                                        {[
+                                                            { label: 'SaaS Platform', desc: 'Analytics dashboard & feature bento', prompt: 'Modern high-conversion AI SaaS landing page with dark theme, interactive pricing calculator, testimonial cards, and hero bento grid' },
+                                                            { label: 'Automotive Showcase', desc: 'EV car configurator with live specs', prompt: 'Ultra-luxury futuristic electric supercar showcase with interactive 360-degree spec sheet, range estimator, and sleek dark aesthetic' },
+                                                            { label: 'E-Commerce Store', desc: 'Minimalist street-wear with slide-over cart', prompt: 'Minimalist luxury streetwear online store with interactive slide-over shopping bag, product detail modal, and filterable catalog' },
+                                                            { label: 'Creative Portfolio', desc: 'Design agency with glassmorphic cards', prompt: 'Award-winning creative design studio portfolio with sleek typography, interactive case study cards, and smooth micro-interactions' }
+                                                        ].map(item => (
+                                                            <button
+                                                                key={item.label}
+                                                                onClick={() => startAiGeneration(item.prompt, project?.framework || 'react', true)}
+                                                                className="p-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] hover:border-indigo-500/40 transition-all group text-left"
+                                                            >
+                                                                <div className="flex items-center justify-between mb-1">
+                                                                    <span className="text-xs font-bold text-slate-200 group-hover:text-indigo-300">{item.label}</span>
+                                                                    <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-indigo-400" />
+                                                                </div>
+                                                                <p className="text-[11px] text-slate-400 leading-snug">{item.desc}</p>
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )
+                                    ) : (
+                                        <>
+                                            <iframe
+                                                ref={iframeRef}
+                                                key={previewKey}
+                                                srcDoc={bundledHtml}
+                                                title="Website Live Preview"
+                                                className="w-full h-full border-none bg-[#08090d]"
+                                                sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
+                                            />
+                                            {generating && (
+                                                <div className="absolute bottom-4 left-4 right-4 bg-indigo-950/90 border border-indigo-500/40 rounded-xl p-3 shadow-2xl backdrop-blur-md flex items-center justify-between z-30">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className="w-3.5 h-3.5 border-2 border-indigo-400/30 border-t-indigo-400 rounded-full animate-spin" />
+                                                        <span className="text-xs font-medium text-indigo-200">{generationStatus || 'Updating preview components...'}</span>
+                                                    </div>
+                                                    {streamingFile && (
+                                                        <span className="text-[11px] font-mono text-cyan-300">Writing {streamingFile}</span>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         </div>

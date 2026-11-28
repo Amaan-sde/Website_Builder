@@ -71,9 +71,20 @@ export default function Dashboard() {
         try {
             const { data } = await api.post('/api/projects', {
                 name: name || 'AI Website',
-                framework: framework || 'react'
+                framework: framework || 'react',
+                status: 'generating',
+                initialPrompt: prompt.trim()
             });
             toast.dismiss(toastId);
+            try {
+                localStorage.setItem(`c2c_active_gen_${data._id}`, JSON.stringify({
+                    prompt: prompt.trim(),
+                    framework: framework || 'react',
+                    timestamp: Date.now()
+                }));
+            } catch (e) {
+                console.warn('Could not cache active generation:', e);
+            }
             navigate(`/workspace/${data._id}`, {
                 state: {
                     autoGenerate: true,

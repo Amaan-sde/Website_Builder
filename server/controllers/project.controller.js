@@ -36,7 +36,17 @@ exports.getProject = async (req, res) => {
     try {
         const project = await Project.findOne({ _id: req.params.id, owner: req.user._id }).lean();
         if (!project) return res.status(404).json({ message: 'Project not found' });
-        return res.json(project);
+
+        const files = await ProjectFile.find({ project: project._id })
+            .select('path content language sizeBytes updatedAt')
+            .sort({ path: 1 })
+            .lean();
+
+        return res.json({
+            ...project,
+            project,
+            files: files || []
+        });
     } catch (err) {
         return res.status(500).json({ message: 'Failed to load project' });
     }
@@ -44,7 +54,7 @@ exports.getProject = async (req, res) => {
 
 exports.createProject = async (req, res) => {
     try {
-        const { name, description, framework, templateId } = req.body;
+        const { name, description, framework, templateId, status, initialPrompt } = req.body;
         if (!name || !name.trim()) {
             return res.status(400).json({ message: 'Project name is required' });
         }
@@ -53,7 +63,9 @@ exports.createProject = async (req, res) => {
             owner: req.user._id,
             name: name.trim().slice(0, 100),
             description: (description || '').slice(0, 500),
-            framework: framework || 'html'
+            framework: framework || 'html',
+            status: status || 'draft',
+            initialPrompt: (initialPrompt || '').slice(0, 100000)
         });
 
         if (templateId) {
