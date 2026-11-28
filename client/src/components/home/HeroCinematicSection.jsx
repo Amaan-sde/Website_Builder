@@ -321,41 +321,97 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                     </div>
                 )}
 
-                {/* Unified Play / Pause + 6-Shot Timeline Deck */}
+                {/* Redesigned Creative Studio Playback Controller Bar */}
                 <div
-                    className="rounded-2xl p-2.5 backdrop-blur-2xl border shadow-2xl space-y-2"
+                    className="rounded-2xl px-4 py-3 backdrop-blur-2xl border shadow-2xl space-y-2.5 transition-all duration-300"
                     style={{
-                        background: 'rgba(10, 12, 24, 0.90)',
-                        borderColor: 'rgba(255, 255, 255, 0.12)'
+                        background: 'linear-gradient(135deg, rgba(10, 14, 28, 0.90) 0%, rgba(14, 18, 36, 0.88) 100%)',
+                        borderColor: isPlaying ? 'rgba(59, 130, 246, 0.35)' : 'rgba(255, 255, 255, 0.14)',
+                        boxShadow: isPlaying
+                            ? '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 32px rgba(37, 99, 235, 0.14)'
+                            : '0 20px 50px rgba(0, 0, 0, 0.7)'
                     }}
                 >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        {/* Genuine Play / Pause Control */}
-                        <button
-                            id="hero-play-pause-btn"
-                            onClick={() => setIsPlaying((prev) => !prev)}
-                            className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                                isPlaying
-                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25'
-                                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
-                            }`}
-                        >
-                            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                            <span>{isPlaying ? 'PAUSE' : 'PLAY'}</span>
-                        </button>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        {/* Circular SVG Progress Play / Pause Button + Status Indicator */}
+                        <div className="flex items-center gap-3">
+                            <button
+                                id="hero-play-pause-btn"
+                                onClick={() => setIsPlaying((prev) => !prev)}
+                                className="relative w-11 h-11 rounded-full flex items-center justify-center group/pp cursor-pointer transition-transform duration-200 hover:scale-105 active:scale-95"
+                                title={isPlaying ? 'Pause Cinematic Experience' : 'Resume Cinematic Experience'}
+                                aria-label={isPlaying ? 'Pause' : 'Play'}
+                            >
+                                {/* Circular Animated Progress Track */}
+                                <svg className="absolute inset-0 w-11 h-11 -rotate-90 pointer-events-none" viewBox="0 0 44 44">
+                                    <circle
+                                        cx="22"
+                                        cy="22"
+                                        r="19"
+                                        fill="rgba(15, 23, 42, 0.85)"
+                                        stroke="rgba(148, 163, 184, 0.18)"
+                                        strokeWidth="2.5"
+                                    />
+                                    <circle
+                                        cx="22"
+                                        cy="22"
+                                        r="19"
+                                        fill="none"
+                                        stroke={isPlaying ? '#3b82f6' : '#f59e0b'}
+                                        strokeWidth="2.5"
+                                        strokeLinecap="round"
+                                        strokeDasharray={2 * Math.PI * 19}
+                                        strokeDashoffset={2 * Math.PI * 19 * (1 - movieProgress)}
+                                        className="transition-[stroke-dashoffset] duration-150 ease-linear"
+                                    />
+                                </svg>
+                                <span
+                                    className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                                        isPlaying
+                                            ? 'bg-blue-600/20 text-blue-300 group-hover/pp:bg-blue-600 group-hover/pp:text-white'
+                                            : 'bg-amber-500/20 text-amber-300 group-hover/pp:bg-amber-500 group-hover/pp:text-black'
+                                    }`}
+                                >
+                                    {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current ml-0.5" />}
+                                </span>
+                            </button>
 
-                        {/* 6-Shot Storytelling Chapters */}
-                        <div className="flex flex-wrap items-center gap-1 flex-1 justify-center">
+                            {/* Playback State & Current Scene Label */}
+                            <div className="text-left leading-tight">
+                                <div className="flex items-center gap-1.5">
+                                    {isPlaying ? (
+                                        <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+                                            <span className="w-[2px] bg-blue-400 rounded-full animate-pulse h-2" />
+                                            <span className="w-[2px] bg-cyan-400 rounded-full animate-pulse h-3" style={{ animationDelay: '150ms' }} />
+                                            <span className="w-[2px] bg-blue-400 rounded-full animate-pulse h-1.5" style={{ animationDelay: '300ms' }} />
+                                        </span>
+                                    ) : (
+                                        <span className="w-2 h-2 rounded-full bg-amber-400" />
+                                    )}
+                                    <span className={`text-[10px] font-mono font-bold tracking-widest uppercase ${
+                                        isPlaying ? 'text-blue-300' : 'text-amber-300'
+                                    }`}>
+                                        {isPlaying ? 'PLAYING' : 'PAUSED'}
+                                    </span>
+                                </div>
+                                <div className="text-[11px] font-mono text-slate-300 hidden sm:block truncate max-w-[140px]">
+                                    {CHAPTERS[currentChapterIdx]?.label}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Interactive 6-Shot Storytelling Chapters */}
+                        <div className="flex flex-wrap items-center gap-1.5 flex-1 justify-center">
                             {CHAPTERS.map((ch, idx) => {
                                 const isActive = idx === currentChapterIdx;
                                 return (
                                     <button
                                         key={ch.id}
                                         onClick={() => handleSelectChapter(ch.progress)}
-                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition-all cursor-pointer ${
+                                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold transition-all duration-200 cursor-pointer ${
                                             isActive
-                                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                                                : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
+                                                ? 'bg-blue-600/90 text-white shadow-md shadow-blue-600/35 border border-blue-400/40'
+                                                : 'bg-white/[0.04] text-slate-400 border border-transparent hover:text-white hover:bg-white/[0.08] hover:border-white/10'
                                         }`}
                                     >
                                         <span className="hidden md:inline">{ch.label}</span>
@@ -365,13 +421,28 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                             })}
                         </div>
 
-                        <span className="text-[11px] font-mono text-slate-400 hidden sm:inline pr-2">
-                            {Math.round(movieProgress * 100)}%
-                        </span>
+                        {/* Precision Percentage Readout */}
+                        <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-white/10">
+                            <span className="text-xs font-mono font-bold text-blue-200 tabular-nums w-9 text-right">
+                                {Math.round(movieProgress * 100)}%
+                            </span>
+                        </div>
                     </div>
 
-                    {/* Interactive Movie Scrubber Track */}
-                    <div className="px-1 flex items-center gap-2">
+                    {/* Sleek Interactive Scrubbing Timeline Track */}
+                    <div className="relative h-2 flex items-center group/track">
+                        <div className="absolute inset-x-0 h-1 rounded-full bg-slate-800/90 overflow-hidden">
+                            <div
+                                className="h-full rounded-full transition-all duration-75"
+                                style={{
+                                    width: `${movieProgress * 100}%`,
+                                    background: isPlaying
+                                        ? 'linear-gradient(90deg, #2563eb 0%, #60a5fa 60%, #38bdf8 100%)'
+                                        : 'linear-gradient(90deg, #d97706 0%, #fbbf24 100%)',
+                                    boxShadow: isPlaying ? '0 0 12px rgba(59, 130, 246, 0.7)' : 'none'
+                                }}
+                            />
+                        </div>
                         <input
                             aria-label="Timeline scrubber"
                             type="range"
@@ -380,7 +451,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                             step={0.005}
                             value={movieProgress}
                             onChange={(e) => handleSelectChapter(parseFloat(e.target.value))}
-                            className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                            className="relative z-10 w-full h-3 opacity-0 cursor-pointer"
                         />
                     </div>
                 </div>

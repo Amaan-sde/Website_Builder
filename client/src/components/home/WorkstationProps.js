@@ -47,11 +47,31 @@ export function buildWorkstationEnvironment(group, screenTextures) {
         group.add(ring);
     });
 
-    const grid = new THREE.GridHelper(20, 40, 0x312e81, 0x0f1224);
+    const grid = new THREE.GridHelper(20, 40, 0x1d4ed8, 0x0f1224);
     grid.position.y = FLOOR_Y + 0.001;
     grid.material.opacity = 0.20;
     grid.material.transparent = true;
     group.add(grid);
+
+    // Subtle grounded floor Ambient Occlusion / Contact Shadow beneath desk & chair
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = 256;
+    aoCanvas.height = 256;
+    const aoCtx = aoCanvas.getContext('2d');
+    const aoGrad = aoCtx.createRadialGradient(128, 128, 18, 128, 128, 124);
+    aoGrad.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+    aoGrad.addColorStop(0.6, 'rgba(0, 0, 0, 0.35)');
+    aoGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    aoCtx.fillStyle = aoGrad;
+    aoCtx.fillRect(0, 0, 256, 256);
+    const aoTex = new THREE.CanvasTexture(aoCanvas);
+    const contactShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, 2.5),
+        new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.set(0, FLOOR_Y + 0.004, 0.04);
+    group.add(contactShadow);
 
     // Wide architectural perimeter columns (r = 7.2m, unobtrusive in 360°)
     const pillarGeo = new THREE.BoxGeometry(0.18, 5.5, 0.28);

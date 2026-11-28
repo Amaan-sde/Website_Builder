@@ -451,47 +451,78 @@ export class LaptopScreenTexture {
         ctx.fillRect(0, 0, w, h);
 
         // Top Bar
-        ctx.fillStyle = '#101224';
-        ctx.fillRect(0, 0, w, 44);
-        ctx.fillStyle = '#818cf8';
-        ctx.font = 'bold 14px monospace';
-        ctx.fillText('AI SYNTHESIS ENGINE & MULTI-FILE SOURCE DIFF', 24, 28);
+        ctx.fillStyle = '#0f1326';
+        ctx.fillRect(0, 0, w, 46);
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
+        ctx.beginPath(); ctx.moveTo(0, 46); ctx.lineTo(w, 46); ctx.stroke();
 
+        ctx.fillStyle = '#60a5fa';
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText('LIVE CODE EDITOR & AGENT PIPELINE // main', 24, 29);
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('● GIT SYNCED', w - 125, 29);
+
+        // Top 56%: Live Syntax-Highlighted Code Editor
         const codeLines = [
-            '// Synthesized by Gemini 2.0 Structured Pipeline',
-            'export default function AetherHypercarHero() {',
+            '// Synthesized Component: AetherHypercarHero.jsx',
+            'export default function AetherHero({ onReserve }) {',
+            '  const [activeAccent, setAccent] = useState("violet");',
             '  return (',
-            '    <section className="relative bg-obsidian-950 text-white">',
-            '      <nav className="flex items-center justify-between px-8">',
-            '        <Brand>AETHER // GT</Brand>',
-            '        <Menu items={["Performance", "Aero", "Telemetry"]} />',
-            '      </nav>',
-            '      <h1 className="text-6xl font-black">1,800 HP Tri-Motor</h1>',
-            '      <Button',
-            t >= 0.56 ? '        className="bg-violet-600 px-8 py-3.5 rounded-2xl"' : '        className="bg-orange-500 px-6 py-3 rounded-lg"',
-            '      >',
-            '        RESERVE CHASSIS →',
-            '      </Button>',
+            '    <section className="bg-obsidian-950 text-white px-8">',
+            '      <Badge>AUTONOMOUS AI TELEMETRY • 520 MI</Badge>',
+            '      <h1 className="text-6xl font-black">1,800 HP</h1>',
+            '      <button',
+            t >= 0.56 ? '        className="bg-violet-600 px-9 py-3.5 rounded-2xl"' : '        className="bg-orange-500 px-6 py-3 rounded-lg"',
+            '        onClick={onReserve}>RESERVE CHASSIS →</button>',
             '    </section>',
             '  );',
             '}'
         ];
 
-        const shownLines = Math.max(3, Math.floor(codeLines.length * Math.min(1, t * 2.5)));
+        const shownLines = Math.max(4, Math.floor(codeLines.length * Math.min(1, t * 2.5)));
         codeLines.slice(0, shownLines).forEach((line, idx) => {
-            const y = 84 + idx * 26;
-            const isHighlighted = t >= 0.45 && t < 0.72 && idx === 10;
-            if (isHighlighted) {
-                ctx.fillStyle = 'rgba(139, 92, 246, 0.25)';
-                ctx.fillRect(16, y - 18, w - 32, 24);
+            const y = 76 + idx * 21;
+            const isEditedLine = t >= 0.45 && t < 0.72 && idx === 8;
+            if (isEditedLine) {
+                ctx.fillStyle = 'rgba(59, 130, 246, 0.24)';
+                ctx.fillRect(14, y - 15, w - 28, 20);
             }
             ctx.fillStyle = '#475569';
-            ctx.font = '13px monospace';
+            ctx.font = '12px monospace';
             ctx.fillText(String(idx + 1).padStart(2, '0'), 24, y);
 
             ctx.fillStyle = line.includes('bg-violet') ? '#c084fc' : line.includes('bg-orange') ? '#fb923c' : idx === 0 ? '#34d399' : '#cbd5e1';
-            ctx.font = '15px "JetBrains Mono", monospace';
-            ctx.fillText(line, 64, y);
+            ctx.font = '13px "JetBrains Mono", monospace';
+            ctx.fillText(line, 58, y);
+        });
+
+        // Bottom 40%: Integrated Build & AI Agent Terminal
+        const termY = 342;
+        ctx.fillStyle = '#05060c';
+        ctx.fillRect(16, termY, w - 32, h - termY - 16);
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.35)';
+        ctx.strokeRect(16, termY, w - 32, h - termY - 16);
+
+        ctx.fillStyle = '#0c1020';
+        ctx.fillRect(16, termY, w - 32, 30);
+        ctx.fillStyle = '#93c5fd';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('TERMINAL  •  CODE2CLOUD AGENT LOGS', 30, termY + 20);
+
+        const termLogs = [
+            { txt: '$ code2cloud generate --model gemini-2.0-flash --target aether-gt', col: '#e2e8f0' },
+            { txt: '✓ Parsed AST layout tree (14 sections, responsive breakpoints)', col: '#34d399' },
+            { txt: t >= 0.48 ? '✓ Visual Inspector: Updated cta-primary (#f97316 -> #8b5cf6)' : '⟳ Waiting for visual property adjustments...', col: t >= 0.48 ? '#a78bfa' : '#94a3b8' },
+            { txt: t >= 0.72 ? '$ vite build && docker compose up --scale backend=3 ✓ (512ms)' : '• Ready for 1-click container deployment', col: t >= 0.72 ? '#38bdf8' : '#64748b' },
+            { txt: t >= 0.88 ? '🚀 LIVE ENDPOINT: https://code2cloud.online/site/aether-gt' : '• SSL TLSv1.3 certificate & Prometheus scrape armed', col: t >= 0.88 ? '#34d399' : '#64748b' }
+        ];
+
+        termLogs.forEach((log, li) => {
+            ctx.fillStyle = log.col;
+            ctx.font = '12px "JetBrains Mono", monospace';
+            ctx.fillText(log.txt, 30, termY + 56 + li * 25);
         });
 
         this.leftTexture.needsUpdate = true;
@@ -502,58 +533,167 @@ export class LaptopScreenTexture {
         const w = this.rightCanvas.width;
         const h = this.rightCanvas.height;
 
-        ctx.fillStyle = '#070812';
+        ctx.fillStyle = '#060812';
         ctx.fillRect(0, 0, w, h);
 
-        ctx.fillStyle = '#101224';
-        ctx.fillRect(0, 0, w, 44);
-        ctx.fillStyle = '#34d399';
-        ctx.font = 'bold 14px monospace';
-        ctx.fillText('CLOUD DEPLOYMENT & PROMETHEUS TELEMETRY', 24, 28);
+        // Sophisticated Top Engineering Header
+        ctx.fillStyle = '#0e1226';
+        ctx.fillRect(0, 0, w, 48);
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.3)';
+        ctx.beginPath(); ctx.moveTo(0, 48); ctx.lineTo(w, 48); ctx.stroke();
 
-        // Cluster Cards
-        ['backend-replica-1', 'backend-replica-2', 'backend-replica-3'].forEach((node, i) => {
-            const bx = 24 + i * 308;
-            ctx.fillStyle = '#0f1224';
-            ctx.beginPath(); ctx.roundRect(bx, 70, 290, 100, 10); ctx.fill();
-            ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)'; ctx.stroke();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath(); ctx.arc(28, 24, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 14px -apple-system, sans-serif';
+        ctx.fillText('AI ANALYTICS & PRODUCTION CLUSTER DASHBOARD', 44, 29);
 
-            ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(bx + 22, 98, 5, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px monospace';
-            ctx.fillText(node, bx + 36, 103);
-            ctx.fillStyle = '#94a3b8'; ctx.font = '12px monospace';
-            ctx.fillText('HEALTH: UP  •  CPU: 14.2%', bx + 20, 134);
-            ctx.fillText('LATENCY: 12ms  •  TLS: ON', bx + 20, 154);
+        ctx.fillStyle = '#60a5fa';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('STREAMING LIVE', w - 135, 29);
+
+        // Top Row: 4 Meaningful Engineering Telemetry KPI Tiles
+        const tokensPerSec = Math.round(1180 + Math.sin(t * 14) * 240 + (t < 0.45 ? 320 : 0));
+        const reqPerSec = (72.4 + Math.cos(t * 10) * 14.2 + (t >= 0.72 ? 28 : 0)).toFixed(1);
+        const cpuUsage = Math.round(21 + Math.sin(t * 9) * 7 + (t >= 0.72 ? 12 : 0));
+        const dbLatency = (8.4 + Math.abs(Math.sin(t * 12)) * 3.1).toFixed(1);
+
+        const kpis = [
+            { label: 'AI MODEL TOKENS/S', val: `${tokensPerSec}`, sub: 'Gemini 2.0 Flash', col: '#60a5fa' },
+            { label: 'API REQUEST RATE', val: `${reqPerSec}/s`, sub: '3x Nginx Load Balanced', col: '#38bdf8' },
+            { label: 'CLUSTER CPU & MEM', val: `${cpuUsage}%`, sub: '392 MB / 2.0 GB Heap', col: '#818cf8' },
+            { label: 'DB P95 LATENCY', val: `${dbLatency} ms`, sub: 'PostgreSQL Pool OK', col: '#34d399' }
+        ];
+
+        kpis.forEach((k, idx) => {
+            const bx = 22 + idx * 232;
+            ctx.fillStyle = '#0c1022';
+            ctx.beginPath(); ctx.roundRect(bx, 66, 218, 92, 10); ctx.fill();
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.22)';
+            ctx.stroke();
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 10px monospace';
+            ctx.fillText(k.label, bx + 16, 88);
+
+            ctx.fillStyle = k.col;
+            ctx.font = 'bold 24px -apple-system, sans-serif';
+            ctx.fillText(k.val, bx + 16, 122);
+
+            ctx.fillStyle = '#64748b';
+            ctx.font = '11px sans-serif';
+            ctx.fillText(k.sub, bx + 16, 144);
         });
 
-        // Telemetry Graph Grid
-        ctx.strokeStyle = 'rgba(99, 102, 241, 0.2)';
-        for (let gx = 24; gx <= w - 24; gx += 60) {
-            ctx.beginPath(); ctx.moveTo(gx, 200); ctx.lineTo(gx, 460); ctx.stroke();
+        // Main Left Panel (width 590px): Animated Area + Line Telemetry Chart
+        const chartX = 22;
+        const chartY = 176;
+        const chartW = 590;
+        const chartH = 290;
+
+        ctx.fillStyle = '#090c1a';
+        ctx.beginPath(); ctx.roundRect(chartX, chartY, chartW, chartH, 12); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('WEBSITE TRAFFIC & AI GENERATION THROUGHPUT', chartX + 18, chartY + 28);
+
+        // Coordinate grid inside chart
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.14)';
+        for (let gx = chartX + 20; gx <= chartX + chartW - 20; gx += 75) {
+            ctx.beginPath(); ctx.moveTo(gx, chartY + 46); ctx.lineTo(gx, chartY + chartH - 28); ctx.stroke();
         }
-        for (let gy = 200; gy <= 460; gy += 52) {
-            ctx.beginPath(); ctx.moveTo(24, gy); ctx.lineTo(w - 24, gy); ctx.stroke();
+        for (let gy = chartY + 48; gy <= chartY + chartH - 28; gy += 54) {
+            ctx.beginPath(); ctx.moveTo(chartX + 20, gy); ctx.lineTo(chartX + chartW - 20, gy); ctx.stroke();
         }
 
-        // Real-time throughput curve
-        ctx.strokeStyle = '#38bdf8';
+        // Animated Royal-Blue Area Fill Curve (AI Inference)
+        const gradArea = ctx.createLinearGradient(0, chartY + 50, 0, chartY + chartH - 28);
+        gradArea.addColorStop(0, 'rgba(37, 99, 235, 0.45)');
+        gradArea.addColorStop(1, 'rgba(37, 99, 235, 0.02)');
+
+        ctx.beginPath();
+        const baseLineY = chartY + chartH - 28;
+        ctx.moveTo(chartX + 20, baseLineY);
+        const pts = [];
+        for (let i = 0; i <= 24; i++) {
+            const px = chartX + 20 + i * ((chartW - 40) / 24);
+            const val = 0.45 + 0.32 * Math.sin(i * 0.45 + t * 10) + 0.15 * Math.cos(i * 0.9 - t * 6);
+            const py = baseLineY - val * (chartH - 96);
+            pts.push([px, py]);
+            ctx.lineTo(px, py);
+        }
+        ctx.lineTo(chartX + chartW - 20, baseLineY);
+        ctx.closePath();
+        ctx.fillStyle = gradArea;
+        ctx.fill();
+
+        // Crisp Stroke on Top
+        ctx.strokeStyle = '#3b82f6';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(24, 410);
-        for (let i = 0; i <= 18; i++) {
-            const x = 24 + i * ((w - 48) / 18);
-            const y = 330 - Math.sin(i * 0.6 + t * 8) * 65 - (t >= 0.72 ? 40 : 0);
-            ctx.lineTo(x, y);
+        pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.stroke();
+
+        // Secondary Cyan Line (Live Site Traffic)
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i <= 24; i++) {
+            const px = chartX + 20 + i * ((chartW - 40) / 24);
+            const val = 0.25 + 0.22 * Math.cos(i * 0.55 + t * 8) + (t >= 0.72 ? 0.22 : 0);
+            const py = baseLineY - val * (chartH - 96);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
         }
         ctx.stroke();
         ctx.lineWidth = 1;
 
-        ctx.fillStyle = t >= 0.72 ? '#10b981' : '#818cf8';
-        ctx.font = 'bold 15px monospace';
+        // Right Panel (width 310px): Cluster Infrastructure & Deployment Nodes
+        const nodeX = chartX + chartW + 16;
+        const nodeW = w - nodeX - 22;
+        ctx.fillStyle = '#090c1a';
+        ctx.beginPath(); ctx.roundRect(nodeX, chartY, nodeW, chartH, 12); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('INFRASTRUCTURE HEALTH', nodeX + 16, chartY + 28);
+
+        const services = [
+            { name: 'backend-replica-1', stat: 'UP 14ms', bar: 0.34, col: '#22c55e' },
+            { name: 'backend-replica-2', stat: 'UP 11ms', bar: 0.28, col: '#22c55e' },
+            { name: 'backend-replica-3', stat: 'UP 13ms', bar: 0.31, col: '#22c55e' },
+            { name: 'prometheus-scrape', stat: 'ACTIVE', bar: 0.78, col: '#3b82f6' }
+        ];
+
+        services.forEach((svc, si) => {
+            const sy = chartY + 54 + si * 58;
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = 'bold 12px monospace';
+            ctx.fillText(svc.name, nodeX + 16, sy + 12);
+            ctx.fillStyle = svc.col;
+            ctx.font = 'bold 11px monospace';
+            ctx.fillText(svc.stat, nodeX + nodeW - 76, sy + 12);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath(); ctx.roundRect(nodeX + 16, sy + 24, nodeW - 32, 8, 4); ctx.fill();
+            ctx.fillStyle = svc.col;
+            ctx.beginPath(); ctx.roundRect(nodeX + 16, sy + 24, (nodeW - 32) * (svc.bar + Math.sin(t * 8 + si) * 0.05), 8, 4); ctx.fill();
+        });
+
+        // Bottom Status Footer Strip
+        ctx.fillStyle = t >= 0.72 ? '#34d399' : '#60a5fa';
+        ctx.font = 'bold 13px monospace';
         ctx.fillText(
-            t >= 0.88 ? 'PRODUCTION LIVE: https://code2cloud.online/site/aether-gt' : 'STATUS: 3-CONTAINER NGINX LOAD BALANCED READY',
-            24,
-            504
+            t >= 0.88
+                ? '✓ DEPLOYMENT LIVE: https://code2cloud.online/site/aether-gt  •  TLSv1.3 VERIFIED'
+                : '• TELEMETRY ONLINE: PROMETHEUS + GRAFANA ACTIVE ON 3-CONTAINER CLUSTER',
+            22,
+            510
         );
 
         this.rightTexture.needsUpdate = true;
