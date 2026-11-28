@@ -1,168 +1,343 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import gsap from 'gsap';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CharacterStudioScene } from './CharacterStudioScene';
 
 /**
- * StudioHeroCanvas
- * 360-degree interactive camera system powered by OrbitControls:
- * - Full 360° horizontal rotation around the character and workstation via mouse drag or trackpad
- * - Vertical angle limits preventing ground clipping
- * - Smooth inertia damping
- * - Cinematic stage camera presets with smooth transitions
+ * 6 Cinematic Shots across normalized movie timeline [0..1]
  */
-export default function StudioHeroCanvas({ activeStage = 0, onUserInteracted }) {
+const CINEMATIC_SHOTS = [
+    { t: 0.00, pos: [1.68, 0.42, 0.26], target: [-0.24, -0.08, 0.02] },  // Shot 1 Start: 3/4 Portrait (Face + Sunglasses + Suit + Hands + MacBook + Telemetry)
+    { t: 0.08, pos: [1.65, 0.44, 0.12], target: [-0.24, -0.08, 0.02] },  // Shot 1 Hold: Unobstructed opening establishing beat
+    { t: 0.22, pos: [0.76, 0.46, -1.28], target: [-0.16, -0.06, 0.12] }, // Shot 2: Over-the-Shoulder (Looking past entrepreneur at screen)
+    { t: 0.38, pos: [0.22, 0.20, -0.82], target: [-0.08, -0.06, 0.14] }, // Shot 3: Screen Close-Up (AI Website Generation)
+    { t: 0.56, pos: [-0.56, 0.36, -0.96], target: [-0.10, 0.08, 0.16] }, // Shot 4: Editor Close-Up (Visual Editor & 3D Emerging Button)
+    { t: 0.78, pos: [-1.24, 0.46, -0.96], target: [-0.30, 0.02, 0.18] }, // Shot 5: Deployment Shot (100% Launch & Cluster Telemetry)
+    { t: 0.94, pos: [1.68, 0.42, 0.26], target: [-0.24, -0.08, 0.02] }   // Shot 6: Final Reveal (Return to front-3/4 entrepreneur portrait)
+];
+
+function evaluateCinematicCamera(t) {
+    const wrapped = t % 1;
+    let a = CINEMATIC_SHOTS[0];
+    let b = CINEMATIC_SHOTS[CINEMATIC_SHOTS.length - 1];
+
+    for (let i = 0; i < CINEMATIC_SHOTS.length - 1; i++) {
+        if (wrapped >= CINEMATIC_SHOTS[i].t && wrapped <= CINEMATIC_SHOTS[i + 1].t) {
+            a = CINEMATIC_SHOTS[i];
+            b = CINEMATIC_SHOTS[i + 1];
+            break;
+        }
+    }
+
+    if (wrapped > CINEMATIC_SHOTS[CINEMATIC_SHOTS.length - 1].t) {
+        a = CINEMATIC_SHOTS[CINEMATIC_SHOTS.length - 1];
+        b = { ...CINEMATIC_SHOTS[0], t: 1.0 };
+    }
+
+    const span = Math.max(0.001, b.t - a.t);
+    const localT = (wrapped - a.t) / span;
+    // Smoothstep easing for silky camera velocity curves
+    const ease = localT * localT * (3 - 2 * localT);
+
+    return {
+        pos: [
+            a.pos[0] + (b.pos[0] - a.pos[0]) * ease,
+            a.pos[1] + (b.pos[1] - a.pos[1]) * ease,
+            a.pos[2] + (b.pos[2] - a.pos[2]) * ease
+        ],
+        target: [
+            a.target[0] + (b.target[0] - a.target[0]) * ease,
+            a.target[1] + (b.target[1] - a.target[1]) * ease,
+            a.target[2] + (b.target[2] - a.target[2]) * ease
+        ]
+    };
+}
+
+/**
+ * StudioHeroCanvas
+ * Dual-Mode 3D Engine:
+ * 1. 'cinematic': GSAP timeline choreography across 6 directed shots.
+ * 2. 'explore': Unrestricted 360° horizontal & controlled vertical OrbitControls.
+ * Never blocks normal page wheel/trackpad scrolling!
+ * Play/Pause cleanly freezes/resumes GSAP timeline, AnimationMixer, and screen state in place.
+ */
+export default function StudioHeroCanvas({
+    cameraMode = 'cinematic',
+    isPlaying = true,
+    seekCommand = null,
+    orbitPresetCommand = null,
+    zoomCommand = null,
+    onProgressChange,
+    onModeChange
+}) {
     const containerRef = useRef(null);
-    const studioRef = useRef(null);
-    const activeStageRef = useRef(activeStage);
-    const isUserDraggingRef = useRef(false);
+
+    // Stable refs prevent WebGL scene teardown when React state changes
+    const cameraModeRef = useRef(cameraMode);
+    const isPlayingRef = useRef(isPlaying);
+    const onProgressChangeRef = useRef(onProgressChange);
+    const onModeChangeRef = useRef(onModeChange);
+    const controllerApiRef = useRef(null);
 
     useEffect(() => {
-        activeStageRef.current = activeStage;
-    }, [activeStage]);
+        cameraModeRef.current = cameraMode;
+        if (controllerApiRef.current) {
+            controllerApiRef.current.syncMode(cameraMode);
+        }
+    }, [cameraMode]);
+
+    useEffect(() => {
+        isPlayingRef.current = isPlaying;
+        if (controllerApiRef.current) {
+            controllerApiRef.current.syncPlaying(isPlaying);
+        }
+    }, [isPlaying]);
+
+    useEffect(() => {
+        onProgressChangeRef.current = onProgressChange;
+        onModeChangeRef.current = onModeChange;
+    }, [onProgressChange, onModeChange]);
+
+    useEffect(() => {
+        if (seekCommand && controllerApiRef.current) {
+            controllerApiRef.current.seekTo(seekCommand.progress);
+        }
+    }, [seekCommand]);
+
+    useEffect(() => {
+        if (orbitPresetCommand && controllerApiRef.current) {
+            controllerApiRef.current.moveToPreset(orbitPresetCommand.pos, orbitPresetCommand.target);
+        }
+    }, [orbitPresetCommand]);
+
+    useEffect(() => {
+        if (zoomCommand && controllerApiRef.current) {
+            controllerApiRef.current.applyZoom(zoomCommand.factor);
+        }
+    }, [zoomCommand]);
 
     useEffect(() => {
         const container = containerRef.current;
         if (!container) return;
 
-        // WebGL Check
+        // WebGL availability guard
         try {
-            const canvas = document.createElement('canvas');
-            const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-            if (!gl) return;
+            const c = document.createElement('canvas');
+            if (!(c.getContext('webgl2') || c.getContext('webgl'))) return;
         } catch {
             return;
         }
 
+        const isMobile = window.innerWidth < 768;
+        const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         const width = container.clientWidth || window.innerWidth;
         const height = container.clientHeight || window.innerHeight;
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x060814, 0.038);
+        scene.fog = new THREE.FogExp2(0x060711, 0.045);
 
-        const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 100);
-        camera.position.set(1.5, 0.85, 3.2);
+        const camera = new THREE.PerspectiveCamera(42, width / height, 0.08, 60);
+        camera.position.set(...CINEMATIC_SHOTS[0].pos);
 
         const renderer = new THREE.WebGLRenderer({
             alpha: true,
-            antialias: true,
+            antialias: !isMobile,
             powerPreference: 'high-performance'
         });
         renderer.setSize(width, height);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.18;
+        renderer.toneMappingExposure = 1.1;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         container.appendChild(renderer.domElement);
 
-        // Instantiate the 3D Human Studio
+        // HDR Studio Environment reflections (makes skin, MacBook Pro, suit, & sunglasses look photoreal!)
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        const envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+        scene.environment = envRenderTarget.texture;
+        roomEnv.dispose();
+        pmrem.dispose();
+
+        // Build complete photorealistic Human + MacBook Pro Studio
         const studio = new CharacterStudioScene(scene, camera);
-        studioRef.current = studio;
 
         // -------------------------------------------------------------
-        // 360-Degree Orbit Controls Setup
+        // 360-Degree OrbitControls Configuration
+        // CRITICAL: enableZoom = false ensures wheel/trackpad vertical scroll ALWAYS scrolls the webpage!
         // -------------------------------------------------------------
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
-        controls.dampingFactor = 0.05;
-        controls.rotateSpeed = 0.75;
-        controls.zoomSpeed = 0.75;
-        controls.minDistance = 1.35;
-        controls.maxDistance = 5.8;
-        controls.minPolarAngle = Math.PI * 0.14; // look down from above
-        controls.maxPolarAngle = Math.PI * 0.495; // stops before clipping floor
-        controls.target.set(0.2, 0.25, 0.1); // center on character & laptop
+        controls.dampingFactor = 0.06;
+        controls.rotateSpeed = 0.85;
+        controls.enableZoom = false; // DO NOT block page vertical wheel scrolling!
+        controls.enablePan = false;  // Keep character centered as pivot
+        controls.minPolarAngle = 0.22;
+        controls.maxPolarAngle = Math.PI * 0.49;
+        controls.minAzimuthAngle = -Infinity;
+        controls.maxAzimuthAngle = Infinity;
+        controls.target.set(...CINEMATIC_SHOTS[0].target);
 
-        controls.addEventListener('start', () => {
-            isUserDraggingRef.current = true;
-            if (onUserInteracted) onUserInteracted();
+        // Restore touch-action: pan-y AFTER OrbitControls constructor (which sets 'none')
+        // so vertical touch swipes scroll the page naturally while horizontal swipes rotate 3D!
+        renderer.domElement.style.touchAction = 'pan-y';
+
+        // Track user direct drag interaction: smoothly switches to 'explore' mode without resetting camera
+        const handleControlStart = () => {
+            if (cameraModeRef.current !== 'explore') {
+                cameraModeRef.current = 'explore';
+                onModeChangeRef.current?.('explore');
+            }
+        };
+        controls.addEventListener('start', handleControlStart);
+
+        // -------------------------------------------------------------
+        // Master GSAP Storytelling Timeline (24s cinematic cycle)
+        // Strictly pauses/resumes in place without fighting OrbitControls
+        // -------------------------------------------------------------
+        const movieProxy = { progress: 0 };
+        const masterTl = gsap.timeline({
+            repeat: -1,
+            paused: !isPlayingRef.current
         });
 
-        // -------------------------------------------------------------
-        // Cinematic Preset Camera Stages
-        // -------------------------------------------------------------
-        const STAGE_CAMERAS = [
-            // Stage 0: The Idea (Wide establishing view of character at workstation)
-            { pos: new THREE.Vector3(1.5, 0.85, 3.2), target: new THREE.Vector3(0.2, 0.25, 0.1) },
-            // Stage 1: The Creation (Medium close-up on character and laptop synthesis)
-            { pos: new THREE.Vector3(0.85, 0.65, 2.05), target: new THREE.Vector3(0.15, 0.2, -0.05) },
-            // Stage 2: The Visual Editor (Over-the-shoulder macro on 3D emerging button)
-            { pos: new THREE.Vector3(0.62, 0.52, 1.4), target: new THREE.Vector3(0.24, 0.35, 0.05) },
-            // Stage 3: The Deployment (High-angle cinematic view as cloud launches)
-            { pos: new THREE.Vector3(1.15, 1.2, 2.5), target: new THREE.Vector3(0.2, 0.42, 0) },
-            // Stage 4: The Final Reveal (Wide pull-back epic studio reveal)
-            { pos: new THREE.Vector3(2.1, 1.05, 4.2), target: new THREE.Vector3(0, 0.3, 0) }
-        ];
+        masterTl.to(movieProxy, {
+            progress: 1,
+            duration: 24,
+            ease: 'none',
+            onUpdate: () => {
+                onProgressChangeRef.current?.(movieProxy.progress);
+            }
+        });
 
-        let targetPos = new THREE.Vector3().copy(STAGE_CAMERAS[0].pos);
-        let targetLook = new THREE.Vector3().copy(STAGE_CAMERAS[0].target);
-        let lastStage = -1;
+        // Deterministic animation time (only advances when isPlaying === true!)
+        let animTime = 0;
+        let tweeningCameraPreset = false;
+        const presetTargetPos = new THREE.Vector3();
+        const presetTargetLook = new THREE.Vector3();
+
+        controllerApiRef.current = {
+            syncPlaying: (playing) => {
+                if (playing) {
+                    masterTl.resume();
+                } else {
+                    masterTl.pause();
+                }
+            },
+            syncMode: (mode) => {
+                if (mode === 'cinematic') {
+                    tweeningCameraPreset = false;
+                }
+            },
+            seekTo: (progress) => {
+                const clamped = Math.max(0, Math.min(0.999, progress));
+                movieProxy.progress = clamped;
+                masterTl.progress(clamped);
+                // Immediately reflect sought camera shot when in cinematic mode even while paused!
+                if (cameraModeRef.current === 'cinematic') {
+                    const shot = evaluateCinematicCamera(clamped);
+                    camera.position.set(...shot.pos);
+                    controls.target.set(...shot.target);
+                }
+                studio.update(animTime, clamped);
+                onProgressChangeRef.current?.(clamped);
+            },
+            moveToPreset: (pos, target) => {
+                presetTargetPos.set(...pos);
+                presetTargetLook.set(...target);
+                tweeningCameraPreset = true;
+            },
+            applyZoom: (factor) => {
+                // Smoothly dolly along current camera-to-target vector clamped cleanly between 1.1m and 4.6m
+                const offset = camera.position.clone().sub(controls.target);
+                const dist = offset.length();
+                const nextDist = THREE.MathUtils.clamp(dist * factor, 1.15, 4.6);
+                offset.setLength(nextDist);
+                camera.position.copy(controls.target).add(offset);
+                tweeningCameraPreset = false;
+            }
+        };
 
         const onResize = () => {
             if (!container) return;
-            const newW = container.clientWidth;
-            const newH = container.clientHeight;
-            camera.aspect = newW / newH;
+            const nw = container.clientWidth || window.innerWidth;
+            const nh = container.clientHeight || window.innerHeight;
+            camera.aspect = nw / nh;
             camera.updateProjectionMatrix();
-            renderer.setSize(newW, newH);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(nw, nh);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, nw < 768 ? 1.5 : 2));
         };
-
         window.addEventListener('resize', onResize, { passive: true });
 
-        // Animation Loop
-        let animationFrameId;
+        // Main Frame Render Loop
+        let rafId;
         const clock = new THREE.Clock();
 
-        const animate = () => {
-            animationFrameId = requestAnimationFrame(animate);
-
-            if (document.hidden) return;
-
-            const time = clock.getElapsedTime();
-            const currentStage = activeStageRef.current % STAGE_CAMERAS.length;
-
-            // When user switches cinematic stage programmatically, smooth transition to preset
-            if (currentStage !== lastStage) {
-                lastStage = currentStage;
-                isUserDraggingRef.current = false;
-                targetPos.copy(STAGE_CAMERAS[currentStage].pos);
-                targetLook.copy(STAGE_CAMERAS[currentStage].target);
+        const renderLoop = () => {
+            rafId = requestAnimationFrame(renderLoop);
+            if (document.hidden) {
+                clock.getDelta(); // flush delta so resuming doesn't jump
+                return;
             }
 
-            // If user is not currently orbiting, smoothly glide towards cinematic stage target
-            if (!isUserDraggingRef.current) {
-                camera.position.lerp(targetPos, 0.04);
-                controls.target.lerp(targetLook, 0.04);
+            const delta = Math.min(clock.getDelta(), 0.05);
+
+            // ONLY advance character skeletal animation time when playing (and not reduced motion)!
+            if (isPlayingRef.current && !prefersReducedMotion) {
+                animTime += delta;
+            }
+
+            // Camera choreography ONLY runs in 'cinematic' mode AND when playing (or smoothly aligning)
+            if (cameraModeRef.current === 'cinematic') {
+                if (isPlayingRef.current) {
+                    const shot = evaluateCinematicCamera(movieProxy.progress);
+                    camera.position.lerp(new THREE.Vector3(...shot.pos), 0.075);
+                    controls.target.lerp(new THREE.Vector3(...shot.target), 0.075);
+                }
+            } else if (tweeningCameraPreset) {
+                // Smooth preset glide in Explore 360° mode (Front / Shoulder / Back / Side)
+                camera.position.lerp(presetTargetPos, 0.09);
+                controls.target.lerp(presetTargetLook, 0.09);
+                if (camera.position.distanceTo(presetTargetPos) < 0.02) {
+                    tweeningCameraPreset = false;
+                }
             }
 
             controls.update();
 
-            // Update studio animations (character bones, typing, mouse, screen texture, emerging element)
-            studio.update(time, currentStage);
+            // Update character skeletal animation, MacBook IDE, wing monitors, and spatial button
+            studio.update(animTime, movieProxy.progress);
 
             renderer.render(scene, camera);
         };
 
-        animate();
+        // Initial render at t=0
+        studio.update(0, 0);
+        renderLoop();
 
         return () => {
-            cancelAnimationFrame(animationFrameId);
+            cancelAnimationFrame(rafId);
             window.removeEventListener('resize', onResize);
+            controls.removeEventListener('start', handleControlStart);
+            masterTl.kill();
             controls.dispose();
+            envRenderTarget.dispose();
             renderer.dispose();
             if (renderer.domElement && container.contains(renderer.domElement)) {
                 container.removeChild(renderer.domElement);
             }
+            controllerApiRef.current = null;
         };
-    }, [onUserInteracted]);
+    }, []); // Empty deps: Scene mounts ONCE cleanly!
 
     return (
         <div
             ref={containerRef}
             className="absolute inset-0 z-0 overflow-hidden cursor-grab active:cursor-grabbing"
-            style={{ touchAction: 'pan-y' }}
+            aria-label="Interactive 3D Code2Cloud Creation Studio — drag to rotate 360 degrees"
         />
     );
 }

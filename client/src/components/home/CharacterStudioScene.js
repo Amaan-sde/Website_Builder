@@ -1,16 +1,70 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LaptopScreenTexture } from './LaptopScreenTexture';
+import { buildWorkstationEnvironment } from './WorkstationProps';
+
+/**
+ * Retarget a Mixamo/VALID FBX AnimationClip onto a VALID avatar SkinnedMesh skeleton.
+ * Transforms root Hips position and quaternion by the FBX Reference bone (-90 deg X Z-up -> Y-up)
+ * so the character sits upright facing +Z instead of lying sideways/upside-down.
+ */
+function retargetValidClip(skinnedMesh, clip, options = {}) {
+    const ignoreBones = options.ignoreBones || [];
+    const positionMultiplier = options.positionMultiplier ?? 0.01;
+    const positionOffset = options.positionOffset ?? 0;
+    const refQuat = new THREE.Quaternion(-0.707106769, 0, 0, 0.707106769); // -90 deg around X
+    const tracks = [];
+    const skeletonBones = skinnedMesh.skeleton ? skinnedMesh.skeleton.bones : [];
+
+    const findBone = (name) => skeletonBones.find((b) => b.name === name);
+
+    clip.tracks.forEach((track) => {
+        const [rawBone, propName] = track.name.split('.');
+        const boneName = rawBone.replace(/^mixamorig\d*:/, '');
+        if (ignoreBones.includes(boneName)) return;
+        if (!findBone(boneName)) return;
+
+        if (track instanceof THREE.VectorKeyframeTrack && propName === 'position' && boneName === 'Hips') {
+            const values = new Float32Array(track.values.length);
+            const v = new THREE.Vector3();
+            for (let i = 0; i < track.values.length; i += 3) {
+                v.set(
+                    track.values[i] * positionMultiplier,
+                    track.values[i + 1] * positionMultiplier,
+                    track.values[i + 2] * positionMultiplier
+                ).applyQuaternion(refQuat);
+                v.z += positionOffset;
+                values[i] = v.x;
+                values[i + 1] = v.y;
+                values[i + 2] = v.z;
+            }
+            tracks.push(new THREE.VectorKeyframeTrack(`${boneName}.position`, track.times, values));
+        } else if (track instanceof THREE.QuaternionKeyframeTrack && propName === 'quaternion') {
+            const values = new Float32Array(track.values);
+            if (boneName === 'Hips') {
+                const q = new THREE.Quaternion();
+                for (let i = 0; i < values.length; i += 4) {
+                    q.fromArray(values, i).premultiply(refQuat).toArray(values, i);
+                }
+            }
+            tracks.push(new THREE.QuaternionKeyframeTrack(`${boneName}.quaternion`, track.times, values));
+        }
+    });
+
+    return new THREE.AnimationClip(clip.name || 'SittingIdle', clip.duration, tracks);
+}
 
 /**
  * CharacterStudioScene
- * AAA Photorealistic 3D Digital Creative Studio:
- * - Photorealistic Adult Male Tech Entrepreneur with custom dark polarized sunglasses
- * - Fully rigged 91-bone skeletal hierarchy with seated pose & natural typing/mouse motion
- * - Futuristic workstation: unibody laptop with live Code2Cloud IDE, curved monitors, mechanical keyboard
- * - Multiple product screens: AI Generation, Visual Editor, and Cloud Deployment telemetry
- * - Spatial 3D emerging holographic website elements
- * - Realistic PBR materials, shadows, and multi-point cinematic lighting
+ * Photorealistic AAA 3D Studio featuring:
+ * - Rigged adult male tech entrepreneur (MENA_M_1_Busi.glb with MeshoptDecoder + PBR shading)
+ * - Properly retargeted Mixamo/VALID SittingIdle_man skeletal animation via AnimationMixer
+ * - Custom polarized black designer sunglasses calibrated directly onto eyes
+ * - Natural subtle typing, mouse navigation, breathing, and screen-gaze motion
+ * - Executive workstation with Space Black MacBook Pro 16" & dual studio monitors
+ * - Spatial 3D emerging CTA component during Visual Editor phase
  */
 export class CharacterStudioScene {
     constructor(scene, camera) {
@@ -21,672 +75,463 @@ export class CharacterStudioScene {
         this.group = new THREE.Group();
         this.scene.add(this.group);
 
-        this.characterParts = {};
-        this.holographicParts = {};
         this.bones = {};
-        this.isGLBReady = false;
+        this.characterModel = null;
+        this.mixer = null;
+        this.sittingAction = null;
+        this.isCharacterLoaded = false;
+        this.holographicParts = {};
+        this.workstation = null;
 
-        this.buildStudioEnvironment();
-        this.buildWorkstation();
+        this.workstation = buildWorkstationEnvironment(this.group, this.screenTexture);
         this.buildHolographicEmergingElement();
         this.setupStudioLighting();
-
-        // Load photorealistic rigged adult male character
-        this.loadPhotorealisticCharacter();
+        this.buildAmbientParticles();
+        this.loadCharacterAndAnimation();
     }
 
-    buildStudioEnvironment() {
-        // High-end Dark Reflective Studio Floor
-        const floorGeo = new THREE.PlaneGeometry(36, 36);
-        const floorMat = new THREE.MeshPhysicalMaterial({
-            color: 0x060814,
-            roughness: 0.22,
-            metalness: 0.75,
-            clearcoat: 0.9,
-            clearcoatRoughness: 0.12,
-            reflectivity: 0.8
-        });
-        const floor = new THREE.Mesh(floorGeo, floorMat);
-        floor.rotation.x = -Math.PI / 2;
-        floor.position.y = -1.6;
-        floor.receiveShadow = true;
-        this.group.add(floor);
-
-        // Cyber Grid Floor Accent
-        const grid = new THREE.GridHelper(36, 36, 0x4338ca, 0x0f1124);
-        grid.position.y = -1.59;
-        grid.material.opacity = 0.4;
-        grid.material.transparent = true;
-        this.group.add(grid);
-
-        // Architectural Acoustic Slat Back Wall
-        const wallGroup = new THREE.Group();
-        wallGroup.position.set(0, 1.2, -3.4);
-
-        const slatGeo = new THREE.BoxGeometry(0.12, 6.0, 0.08);
-        const slatMat = new THREE.MeshStandardMaterial({
-            color: 0x090b1c,
-            roughness: 0.65,
-            metalness: 0.3
-        });
-
-        for (let i = -28; i <= 28; i++) {
-            const slat = new THREE.Mesh(slatGeo, slatMat);
-            slat.position.x = i * 0.22;
-            wallGroup.add(slat);
-        }
-        this.group.add(wallGroup);
-
-        // -------------------------------------------------------------
-        // SCREEN 2: Curved Ultrawide Studio Display Behind the Desk
-        // Showing Code2Cloud Cluster Architecture & Real-Time Telemetry
-        // -------------------------------------------------------------
-        const monitorGeo = new THREE.CylinderGeometry(4.4, 4.4, 1.2, 48, 1, true, -Math.PI * 0.3, Math.PI * 0.6);
-        const monitorMat = new THREE.MeshPhysicalMaterial({
-            color: 0x070815,
-            roughness: 0.25,
-            metalness: 0.85,
-            side: THREE.BackSide
-        });
-        const ultrawideMonitor = new THREE.Mesh(monitorGeo, monitorMat);
-        ultrawideMonitor.position.set(0.2, 1.45, -2.2);
-        ultrawideMonitor.rotation.y = Math.PI;
-        this.group.add(ultrawideMonitor);
-
-        // Screen 2 Graphic Texture: Real Code2Cloud Cluster Load & Telemetry
-        const mCanvas = document.createElement('canvas');
-        mCanvas.width = 1024;
-        mCanvas.height = 360;
-        const mCtx = mCanvas.getContext('2d');
-        mCtx.fillStyle = '#060814';
-        mCtx.fillRect(0, 0, 1024, 360);
-
-        // Grid lines
-        mCtx.strokeStyle = 'rgba(99, 102, 241, 0.22)';
-        mCtx.lineWidth = 1;
-        for (let x = 0; x < 1024; x += 40) {
-            mCtx.beginPath(); mCtx.moveTo(x, 0); mCtx.lineTo(x, 360); mCtx.stroke();
-        }
-        for (let y = 0; y < 360; y += 40) {
-            mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(1024, y); mCtx.stroke();
-        }
-
-        // Live telemetry line charts
-        mCtx.strokeStyle = '#38bdf8';
-        mCtx.lineWidth = 3;
-        mCtx.beginPath();
-        mCtx.moveTo(50, 220);
-        for (let i = 0; i < 22; i++) {
-            mCtx.lineTo(60 + i * 44, 160 + Math.sin(i * 0.8) * 65);
-        }
-        mCtx.stroke();
-
-        // Secondary line (latency)
-        mCtx.strokeStyle = '#c084fc';
-        mCtx.lineWidth = 2.5;
-        mCtx.beginPath();
-        mCtx.moveTo(50, 280);
-        for (let i = 0; i < 22; i++) {
-            mCtx.lineTo(60 + i * 44, 250 + Math.cos(i * 0.7) * 45);
-        }
-        mCtx.stroke();
-
-        // Badges & Labels
-        mCtx.fillStyle = '#ffffff';
-        mCtx.font = 'bold 18px -apple-system, sans-serif';
-        mCtx.fillText('CODE2CLOUD PRODUCTION TELEMETRY', 50, 48);
-
-        mCtx.fillStyle = '#22c55e';
-        mCtx.beginPath(); mCtx.arc(430, 42, 6, 0, Math.PI * 2); mCtx.fill();
-        mCtx.fillStyle = '#4ade80';
-        mCtx.font = 'bold 12px monospace';
-        mCtx.fillText('3/3 DOCKER NODES HEALTHY • 14ms LATENCY', 446, 46);
-
-        mCtx.fillStyle = '#94a3b8';
-        mCtx.font = '12px "JetBrains Mono", monospace';
-        mCtx.fillText('CPU: 18.4% • MEM: 382MB • LEAST_CONN LOAD BALANCING • SSL ACTIVE', 50, 80);
-
-        const monitorTex = new THREE.CanvasTexture(mCanvas);
-        const monitorScreenMat = new THREE.MeshBasicMaterial({
-            map: monitorTex,
-            side: THREE.FrontSide,
-            transparent: true,
-            opacity: 0.92
-        });
-        const monitorScreen = new THREE.Mesh(monitorGeo, monitorScreenMat);
-        monitorScreen.position.set(0.2, 1.45, -2.18);
-        monitorScreen.rotation.y = Math.PI;
-        this.group.add(monitorScreen);
-
-        // -------------------------------------------------------------
-        // SCREEN 3: Secondary Vertical Display (Vertical Code Monitor on Right)
-        // Showing Live Generated Code Stream & Multi-File Architecture
-        // -------------------------------------------------------------
-        const vMonitorGroup = new THREE.Group();
-        vMonitorGroup.position.set(1.65, 0.65, -0.6);
-        vMonitorGroup.rotation.y = -0.48;
-
-        const vBezelGeo = new THREE.BoxGeometry(0.55, 0.88, 0.03);
-        const vBezelMat = new THREE.MeshStandardMaterial({ color: 0x0a0c1a, metalness: 0.8, roughness: 0.3 });
-        const vBezel = new THREE.Mesh(vBezelGeo, vBezelMat);
-        vMonitorGroup.add(vBezel);
-
-        const vCanvas = document.createElement('canvas');
-        vCanvas.width = 320;
-        vCanvas.height = 512;
-        const vCtx = vCanvas.getContext('2d');
-        vCtx.fillStyle = '#080a18';
-        vCtx.fillRect(0, 0, 320, 512);
-
-        vCtx.fillStyle = '#a855f7';
-        vCtx.font = 'bold 14px "JetBrains Mono", monospace';
-        vCtx.fillText('// configurator.js', 20, 32);
-
-        const codeLines = [
-            'import * as THREE from "three";',
-            'export class HypercarCanvas {',
-            '  constructor() {',
-            '    this.chassis = new Chassis();',
-            '    this.aero = new ActiveWing();',
-            '    this.battery = new Cell120();',
-            '    this.bindDOMEvents();',
-            '  }',
-            '  updateTelemetry(qps) {',
-            '    this.stream.send(qps);',
-            '  }',
-            '}'
-        ];
-        codeLines.forEach((l, idx) => {
-            vCtx.fillStyle = idx === 0 || idx === 1 ? '#38bdf8' : idx > 8 ? '#34d399' : '#94a3b8';
-            vCtx.font = '11px "JetBrains Mono", monospace';
-            vCtx.fillText(l, 20, 68 + idx * 24);
-        });
-
-        const vTex = new THREE.CanvasTexture(vCanvas);
-        const vScreen = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.51, 0.84),
-            new THREE.MeshBasicMaterial({ map: vTex, transparent: true, opacity: 0.95 })
-        );
-        vScreen.position.z = 0.016;
-        vMonitorGroup.add(vScreen);
-        this.group.add(vMonitorGroup);
-
-        // Ambient volumetric dust/data particles
+    buildAmbientParticles() {
         const pGeo = new THREE.BufferGeometry();
-        const pCount = 450;
+        const pCount = 140;
         const pPos = new Float32Array(pCount * 3);
         for (let i = 0; i < pCount * 3; i += 3) {
-            pPos[i] = (Math.random() - 0.5) * 14;
-            pPos[i + 1] = Math.random() * 4.5 - 1;
-            pPos[i + 2] = (Math.random() - 0.5) * 10;
+            pPos[i] = (Math.random() - 0.5) * 6;
+            pPos[i + 1] = Math.random() * 2.6 - 0.8;
+            pPos[i + 2] = (Math.random() - 0.5) * 6;
         }
         pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
         const pMat = new THREE.PointsMaterial({
-            size: 0.035,
-            color: 0x93c5fd,
+            size: 0.016,
+            color: 0xc7d2fe,
             transparent: true,
-            opacity: 0.55,
-            blending: THREE.AdditiveBlending
+            opacity: 0.30,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
         });
         this.dustParticles = new THREE.Points(pGeo, pMat);
         this.group.add(this.dustParticles);
     }
 
-    buildWorkstation() {
-        const deskGroup = new THREE.Group();
-        deskGroup.position.set(0.2, -0.3, 0);
+    setupStudioLighting() {
+        // Controlled cinematic warm studio key light (preserves rich skin texture, pores & beard shadows without blow-out)
+        const keyLight = new THREE.DirectionalLight(0xffe8d6, 1.85);
+        keyLight.position.set(2.4, 3.6, 2.8);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(2048, 2048);
+        keyLight.shadow.camera.near = 0.5;
+        keyLight.shadow.camera.far = 12;
+        keyLight.shadow.camera.left = -2.5;
+        keyLight.shadow.camera.right = 2.5;
+        keyLight.shadow.camera.top = 2.5;
+        keyLight.shadow.camera.bottom = -2.5;
+        keyLight.shadow.bias = -0.0005;
+        this.scene.add(keyLight);
 
-        // Executive Studio Desk (Solid dark walnut / graphite with chamfered metallic edges)
-        const deskTopGeo = new THREE.BoxGeometry(2.4, 0.08, 1.25);
-        const deskTopMat = new THREE.MeshPhysicalMaterial({
-            color: 0x121422,
-            roughness: 0.35,
-            metalness: 0.75,
-            clearcoat: 0.7
-        });
-        const deskTop = new THREE.Mesh(deskTopGeo, deskTopMat);
-        deskTop.receiveShadow = true;
-        deskGroup.add(deskTop);
+        // Cool back-rim light separating silhouette from studio floor
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 2.4);
+        rimLight.position.set(-2.6, 2.4, -2.5);
+        this.scene.add(rimLight);
 
-        // Anodized Indigo Edge Bevel
-        const edgeGeo = new THREE.BoxGeometry(2.42, 0.02, 1.27);
-        const edgeMat = new THREE.MeshStandardMaterial({
-            color: 0x4f46e5,
-            metalness: 0.92,
-            roughness: 0.18
-        });
-        const deskEdge = new THREE.Mesh(edgeGeo, edgeMat);
-        deskEdge.position.y = -0.04;
-        deskGroup.add(deskEdge);
+        // Balanced side studio fill
+        const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.95);
+        fillLight.position.set(-2.4, 1.6, 2.2);
+        this.scene.add(fillLight);
 
-        // Minimalist Trestle Steel Legs
-        const legGeo = new THREE.BoxGeometry(0.06, 1.3, 1.05);
-        const legMat = new THREE.MeshStandardMaterial({
-            color: 0x090a14,
-            metalness: 0.85,
-            roughness: 0.35
-        });
-        const leftLeg = new THREE.Mesh(legGeo, legMat);
-        leftLeg.position.set(-1.08, -0.65, 0);
-        deskGroup.add(leftLeg);
+        // Gentle warm catchlight for skin eyes & titanium sunglasses reflections
+        const faceAccent = new THREE.PointLight(0xfef3c7, 0.55, 3.0);
+        faceAccent.position.set(0.6, 0.45, 0.85);
+        this.scene.add(faceAccent);
 
-        const rightLeg = new THREE.Mesh(legGeo, legMat);
-        rightLeg.position.set(1.08, -0.65, 0);
-        deskGroup.add(rightLeg);
-
-        // Matte Leather Studio Desk Mat
-        const matGeo = new THREE.BoxGeometry(1.6, 0.008, 0.75);
-        const matMat = new THREE.MeshStandardMaterial({ color: 0x0a0c16, roughness: 0.9 });
-        const deskMat = new THREE.Mesh(matGeo, matMat);
-        deskMat.position.set(0, 0.044, 0.05);
-        deskGroup.add(deskMat);
-
-        // Studio Coffee Mug
-        const mugGeo = new THREE.CylinderGeometry(0.045, 0.04, 0.1, 16);
-        const mugMat = new THREE.MeshStandardMaterial({ color: 0x22263d, roughness: 0.3 });
-        const mug = new THREE.Mesh(mugGeo, mugMat);
-        mug.position.set(0.88, 0.09, -0.2);
-        deskGroup.add(mug);
-
-        // Precision Wireless Mouse
-        const mouseGeo = new THREE.BoxGeometry(0.08, 0.028, 0.13);
-        const mouseMat = new THREE.MeshPhysicalMaterial({
-            color: 0x1e233d,
-            metalness: 0.85,
-            roughness: 0.22,
-            clearcoat: 0.8
-        });
-        this.mouseMesh = new THREE.Mesh(mouseGeo, mouseMat);
-        this.mouseMesh.position.set(0.48, 0.058, 0.12);
-        deskGroup.add(this.mouseMesh);
-
-        // -------------------------------------------------------------
-        // SCREEN 1: High-End Aluminum Unibody Laptop with Dynamic Code2Cloud IDE
-        // -------------------------------------------------------------
-        const laptopGroup = new THREE.Group();
-        laptopGroup.position.set(-0.06, 0.044, 0.02);
-
-        const baseGeo = new THREE.BoxGeometry(0.72, 0.016, 0.48);
-        const aluminumMat = new THREE.MeshPhysicalMaterial({
-            color: 0x1e223a,
-            metalness: 0.94,
-            roughness: 0.2,
-            clearcoat: 0.6
-        });
-        const laptopBase = new THREE.Mesh(baseGeo, aluminumMat);
-        laptopGroup.add(laptopBase);
-
-        // Backlit Mechanical Chiclet Keyboard
-        const kbGeo = new THREE.BoxGeometry(0.62, 0.004, 0.24);
-        const kbMat = new THREE.MeshStandardMaterial({ color: 0x080914, roughness: 0.6 });
-        const keyboard = new THREE.Mesh(kbGeo, kbMat);
-        keyboard.position.set(0, 0.009, -0.06);
-        laptopGroup.add(keyboard);
-
-        // Trackpad
-        const padGeo = new THREE.BoxGeometry(0.24, 0.002, 0.14);
-        const padMat = new THREE.MeshStandardMaterial({ color: 0x262c4e, roughness: 0.25, metalness: 0.7 });
-        const trackpad = new THREE.Mesh(padGeo, padMat);
-        trackpad.position.set(0, 0.009, 0.14);
-        laptopGroup.add(trackpad);
-
-        // Laptop Screen Lid (Opened at 108 degrees)
-        const lidGroup = new THREE.Group();
-        lidGroup.position.set(0, 0.008, -0.23);
-        lidGroup.rotation.x = -Math.PI * 0.61;
-
-        const lidBack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.48, 0.012), aluminumMat);
-        lidBack.position.set(0, 0.24, 0);
-        lidGroup.add(lidBack);
-
-        // Dynamic Code2Cloud IDE Display
-        const screenGeo = new THREE.PlaneGeometry(0.68, 0.44);
-        const screenMat = new THREE.MeshStandardMaterial({
-            map: this.screenTexture.texture,
-            roughness: 0.12,
-            metalness: 0.1,
-            emissive: 0xffffff,
-            emissiveMap: this.screenTexture.texture,
-            emissiveIntensity: 0.95
-        });
-        const screenMesh = new THREE.Mesh(screenGeo, screenMat);
-        screenMesh.position.set(0, 0.24, 0.007);
-        lidGroup.add(screenMesh);
-
-        laptopGroup.add(lidGroup);
-        deskGroup.add(laptopGroup);
-
-        this.group.add(deskGroup);
-
-        // Reactive Laptop Screen Point Light (Illuminates Character & Desk)
-        this.screenLight = new THREE.PointLight(0x818cf8, 3.2, 2.6);
-        this.screenLight.position.set(0.22, 0.28, 0.16);
+        // Reactive MacBook screen illumination onto character hands & chest
+        this.screenLight = new THREE.PointLight(0x818cf8, 1.25, 1.8);
+        this.screenLight.position.set(0.05, 0.02, 0.05);
         this.group.add(this.screenLight);
 
-        // Ergonomic Studio Executive Chair
-        const chairGroup = new THREE.Group();
-        chairGroup.position.set(0.2, -0.4, 0.72);
+        const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.48);
+        this.scene.add(hemi);
+    }
 
-        const seatGeo = new THREE.BoxGeometry(0.65, 0.1, 0.58);
-        const chairMat = new THREE.MeshStandardMaterial({ color: 0x0d0f1e, roughness: 0.75 });
-        const seat = new THREE.Mesh(seatGeo, chairMat);
-        chairGroup.add(seat);
+    async loadCharacterAndAnimation() {
+        try {
+            await MeshoptDecoder.ready;
 
-        const backGeo = new THREE.BoxGeometry(0.58, 0.78, 0.08);
-        const backrest = new THREE.Mesh(backGeo, chairMat);
-        backrest.position.set(0, 0.44, 0.26);
-        backrest.rotation.x = -0.1;
-        chairGroup.add(backrest);
+            const gltfLoader = new GLTFLoader();
+            gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+            const fbxLoader = new FBXLoader();
 
-        const headrestGeo = new THREE.BoxGeometry(0.35, 0.18, 0.07);
-        const headrest = new THREE.Mesh(headrestGeo, chairMat);
-        headrest.position.set(0, 0.88, 0.3);
-        chairGroup.add(headrest);
+            const [gltf, fbxSitting] = await Promise.all([
+                gltfLoader.loadAsync('/models/character.glb'),
+                fbxLoader.loadAsync('/models/SittingIdle_man.fbx')
+            ]);
 
-        this.group.add(chairGroup);
+            const model = gltf.scene;
+            this.characterModel = model;
+
+            // Ergonomic seated positioning calibrated to workstation coordinates:
+            // Hand bones in SittingIdle rest at y ≈ +0.75m above model origin, Hips at +0.62m
+            // Putting model origin at y = -0.95m places Hips at -0.33m (chair cushion -0.45m) and hands right at desk -0.20m!
+            model.position.set(0, -0.95, -0.21);
+            model.rotation.set(0, 0, 0);
+
+            let primarySkinnedMesh = null;
+
+            model.traverse((child) => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                    // CRITICAL: prevent frustum culling when skeletal animation transforms bounds
+                    child.frustumCulled = false;
+
+                    if (child.isSkinnedMesh && !primarySkinnedMesh) {
+                        primarySkinnedMesh = child;
+                    }
+
+                    if (child.material) {
+                        child.material.envMapIntensity = 0.95;
+                        if (child.name && child.name.toLowerCase().includes('eye')) {
+                            child.material.roughness = 0.08;
+                            child.material.metalness = 0.05;
+                        } else {
+                            child.material.roughness = 0.58;
+                            child.material.metalness = 0.04;
+                        }
+                        child.material.needsUpdate = true;
+                    }
+                }
+
+                if (child.isBone) {
+                    this.bones[child.name] = child;
+                }
+            });
+
+            this.group.add(model);
+
+            if (primarySkinnedMesh && fbxSitting && fbxSitting.animations?.length > 0) {
+                const rawClip = fbxSitting.animations[0];
+                const retargetedClip = retargetValidClip(primarySkinnedMesh, rawClip, {
+                    ignoreBones: [
+                        'Spine1', 'Spine2', 'Neck', 'Head',
+                        'LeftEye', 'LeftEye_end', 'LeftEye_end_end',
+                        'RightEye', 'RightEye_end', 'RightEye_end_end'
+                    ],
+                    positionMultiplier: 0.01,
+                    positionOffset: 0
+                });
+
+                this.mixer = new THREE.AnimationMixer(model);
+                this.sittingAction = this.mixer.clipAction(retargetedClip);
+                this.sittingAction.play();
+                this.mixer.setTime(0);
+            }
+
+            model.updateMatrixWorld(true);
+            this.captureBaseBoneRotations();
+            this.attachCalibratedSunglasses();
+
+            this.isCharacterLoaded = true;
+        } catch (err) {
+            console.error('Failed to load photorealistic character or animation:', err);
+        }
+    }
+
+    captureBaseBoneRotations() {
+        this.baseQuats = {};
+        [
+            'Head', 'Neck', 'Spine1', 'Spine2',
+            'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
+            'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand'
+        ].forEach((name) => {
+            if (this.bones[name]) {
+                this.baseQuats[name] = this.bones[name].quaternion.clone();
+            }
+        });
+    }
+
+    attachCalibratedSunglasses() {
+        const head = this.bones['Head'];
+        const leftEye = this.bones['LeftEye'];
+        const rightEye = this.bones['RightEye'];
+        if (!head) return;
+
+        let centerLocal = new THREE.Vector3(6.2, 8.2, 0);
+        let eyeSpan = 6.3;
+
+        if (leftEye && rightEye) {
+            const lw = new THREE.Vector3();
+            const rw = new THREE.Vector3();
+            leftEye.getWorldPosition(lw);
+            rightEye.getWorldPosition(rw);
+            const midW = lw.clone().add(rw).multiplyScalar(0.5);
+
+            const worldDist = lw.distanceTo(rw);
+            const headWorldScale = new THREE.Vector3();
+            head.getWorldScale(headWorldScale);
+            eyeSpan = worldDist / (headWorldScale.x || 0.01);
+
+            // Snug fit slightly lower onto nose bridge right over eyeballs
+            const frontW = midW.clone().add(new THREE.Vector3(0, -0.011, 0.015));
+            centerLocal = head.worldToLocal(frontW);
+        }
+
+        const glasses = new THREE.Group();
+        glasses.position.copy(centerLocal);
+
+        const headWorldQuat = new THREE.Quaternion();
+        head.getWorldQuaternion(headWorldQuat);
+        glasses.quaternion.copy(headWorldQuat.invert());
+
+        const s = eyeSpan / 6.3;
+        const frameMat = new THREE.MeshPhysicalMaterial({
+            color: 0x0a0b10,
+            metalness: 0.94,
+            roughness: 0.16,
+            clearcoat: 0.9,
+            envMapIntensity: 1.6
+        });
+
+        const lensMat = new THREE.MeshPhysicalMaterial({
+            color: 0x05060b,
+            metalness: 0.98,
+            roughness: 0.02,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.02,
+            reflectivity: 1.0,
+            envMapIntensity: 2.5
+        });
+
+        const browbar = new THREE.Mesh(new THREE.BoxGeometry(13.6 * s, 0.65 * s, 0.6 * s), frameMat);
+        browbar.position.set(0, 1.45 * s, 0.15 * s);
+        glasses.add(browbar);
+
+        const lensGeo = new THREE.BoxGeometry(5.1 * s, 3.0 * s, 0.35 * s);
+        const rimGeo = new THREE.BoxGeometry(5.4 * s, 3.3 * s, 0.25 * s);
+
+        [-3.25 * s, 3.25 * s].forEach((lx, idx) => {
+            const sideSign = idx === 0 ? -1 : 1;
+            const lensGrp = new THREE.Group();
+            lensGrp.position.set(lx, 0, 0);
+            lensGrp.rotation.y = -sideSign * 0.1;
+
+            const rim = new THREE.Mesh(rimGeo, frameMat);
+            rim.position.z = -0.1 * s;
+            lensGrp.add(rim);
+
+            const lens = new THREE.Mesh(lensGeo, lensMat);
+            lens.position.z = 0.05 * s;
+            lensGrp.add(lens);
+
+            glasses.add(lensGrp);
+        });
+
+        const templeGeo = new THREE.BoxGeometry(0.42 * s, 0.58 * s, 11.0 * s);
+        [-6.5 * s, 6.5 * s].forEach((tx) => {
+            const temple = new THREE.Mesh(templeGeo, frameMat);
+            temple.position.set(tx, 1.05 * s, -5.4 * s);
+            glasses.add(temple);
+        });
+
+        head.add(glasses);
+        this.sunglasses = glasses;
     }
 
     buildHolographicEmergingElement() {
-        // -------------------------------------------------------------
-        // Spatial 3D Emerging Component (Flat button emerges into 3D space)
-        // -------------------------------------------------------------
         const holoGroup = new THREE.Group();
-        holoGroup.position.set(0.2, 0.38, 0.06);
+        holoGroup.position.set(0.05, 0.18, 0.28);
 
-        // 3D Spatial Button
-        const btnGeo = new THREE.BoxGeometry(0.48, 0.12, 0.04);
+        const btnGeo = new THREE.BoxGeometry(0.36, 0.095, 0.018);
         const btnMat = new THREE.MeshPhysicalMaterial({
-            color: 0x8b5cf6,
-            metalness: 0.4,
+            color: 0xf97316,
+            metalness: 0.25,
             roughness: 0.15,
             clearcoat: 1.0,
-            emissive: 0x8b5cf6,
-            emissiveIntensity: 0.6,
+            emissive: 0xf97316,
+            emissiveIntensity: 0.35,
             transparent: true,
-            opacity: 0.95
+            opacity: 0.94
         });
         const holoButton = new THREE.Mesh(btnGeo, btnMat);
         holoGroup.add(holoButton);
         this.holographicParts.button = holoButton;
+        this.holographicParts.btnMat = btnMat;
 
-        // Glowing Laser Beam connecting laptop screen to the 3D button
-        const beamGeo = new THREE.CylinderGeometry(0.18, 0.04, 0.45, 16, 1, true);
+        // Sharp UI Button Label on front & back faces of emerging 3D button
+        const labelCanvas = document.createElement('canvas');
+        labelCanvas.width = 512;
+        labelCanvas.height = 128;
+        const lCtx = labelCanvas.getContext('2d');
+        lCtx.clearRect(0, 0, 512, 128);
+        lCtx.fillStyle = '#ffffff';
+        lCtx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        lCtx.textAlign = 'center';
+        lCtx.textBaseline = 'middle';
+        lCtx.fillText('RESERVE CHASSIS →', 256, 64);
+
+        const labelTex = new THREE.CanvasTexture(labelCanvas);
+        labelTex.colorSpace = THREE.SRGBColorSpace;
+        const labelMat = new THREE.MeshBasicMaterial({ map: labelTex, transparent: true, toneMapped: false });
+
+        const frontLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.085), labelMat);
+        frontLabel.position.z = 0.010;
+        holoButton.add(frontLabel);
+
+        const backLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.085), labelMat);
+        backLabel.position.z = -0.010;
+        backLabel.rotation.y = Math.PI;
+        holoButton.add(backLabel);
+
+        const wireMat = new THREE.LineBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.9 });
+        holoButton.add(new THREE.LineSegments(new THREE.EdgesGeometry(btnGeo), wireMat));
+
+        const tagCanvas = document.createElement('canvas');
+        tagCanvas.width = 256;
+        tagCanvas.height = 64;
+        const tCtx = tagCanvas.getContext('2d');
+        tCtx.fillStyle = '#7c3aed';
+        tCtx.beginPath(); tCtx.roundRect(4, 4, 248, 56, 12); tCtx.fill();
+        tCtx.fillStyle = '#ffffff';
+        tCtx.font = 'bold 20px "JetBrains Mono", monospace';
+        tCtx.fillText('<button.cta-primary>', 18, 40);
+
+        const tagTex = new THREE.CanvasTexture(tagCanvas);
+        tagTex.colorSpace = THREE.SRGBColorSpace;
+        const tagPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.24, 0.06),
+            new THREE.MeshBasicMaterial({ map: tagTex, transparent: true, side: THREE.DoubleSide, toneMapped: false })
+        );
+        tagPlane.position.set(-0.04, 0.082, 0);
+        holoButton.add(tagPlane);
+
+        const beamGeo = new THREE.CylinderGeometry(0.01, 0.12, 0.28, 16, 1, true);
         const beamMat = new THREE.MeshBasicMaterial({
-            color: 0xc084fc,
+            color: 0xa855f7,
             transparent: true,
-            opacity: 0.35,
+            opacity: 0.22,
             side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
         });
         const beam = new THREE.Mesh(beamGeo, beamMat);
-        beam.position.y = -0.22;
+        beam.position.y = -0.15;
         holoGroup.add(beam);
         this.holographicParts.beam = beam;
 
-        // Bounding Box
-        const wireGeo = new THREE.EdgesGeometry(btnGeo);
-        const wireMat = new THREE.LineBasicMaterial({ color: 0xec4899, transparent: true, opacity: 0.95 });
-        holoButton.add(new THREE.LineSegments(wireGeo, wireMat));
-
-        // Spatial Tag Pill
-        const tag = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.02), new THREE.MeshBasicMaterial({ color: 0xec4899 }));
-        tag.position.set(0, 0.09, 0);
-        holoButton.add(tag);
-
-        // Floating 3D Properties Palette
-        const paletteGeo = new THREE.PlaneGeometry(0.42, 0.52);
         const palCanvas = document.createElement('canvas');
         palCanvas.width = 256;
-        palCanvas.height = 320;
+        palCanvas.height = 192;
         const pCtx = palCanvas.getContext('2d');
-        pCtx.fillStyle = '#0f1228';
-        pCtx.fillRect(0, 0, 256, 320);
+        pCtx.fillStyle = 'rgba(13, 15, 30, 0.92)';
+        pCtx.beginPath(); pCtx.roundRect(2, 2, 252, 188, 16); pCtx.fill();
         pCtx.strokeStyle = '#a855f7';
         pCtx.lineWidth = 3;
-        pCtx.strokeRect(0, 0, 256, 320);
+        pCtx.stroke();
 
-        pCtx.fillStyle = '#ffffff';
+        pCtx.fillStyle = '#c084fc';
         pCtx.font = 'bold 16px "JetBrains Mono", monospace';
-        pCtx.fillText('SPATIAL INSPECTOR', 20, 34);
-
-        pCtx.fillStyle = '#cbd5e1';
-        pCtx.font = '12px sans-serif';
-        pCtx.fillText('Color: #8b5cf6 (Electric Violet)', 20, 68);
-        pCtx.fillText('Radius: 16px', 20, 94);
-        pCtx.fillText('Padding: 16px 36px', 20, 120);
-        pCtx.fillText('State: Bidirectional Sync', 20, 146);
-
-        pCtx.fillStyle = '#10b981';
-        pCtx.font = 'bold 14px monospace';
-        pCtx.fillText('DEPLOYMENT: READY', 20, 280);
+        pCtx.fillText('VISUAL EDITOR SYNC', 20, 36);
+        pCtx.fillStyle = '#ffffff';
+        pCtx.font = '14px monospace';
+        pCtx.fillText('Accent: Orange -> Violet', 20, 74);
+        pCtx.fillText('Radius: 8px -> 18px', 20, 106);
+        pCtx.fillText('Padding: 14px 34px', 20, 138);
+        pCtx.fillStyle = '#34d399';
+        pCtx.font = 'bold 13px monospace';
+        pCtx.fillText('LIVE CODE SYNC: ACTIVE', 20, 170);
 
         const palTex = new THREE.CanvasTexture(palCanvas);
-        const floatingPalette = new THREE.Mesh(
-            paletteGeo,
-            new THREE.MeshBasicMaterial({ map: palTex, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+        palTex.colorSpace = THREE.SRGBColorSpace;
+        const palMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.30, 0.22),
+            new THREE.MeshBasicMaterial({ map: palTex, transparent: true, side: THREE.DoubleSide, toneMapped: false })
         );
-        floatingPalette.position.set(0.48, 0.15, -0.08);
-        floatingPalette.rotation.y = -0.35;
-        holoGroup.add(floatingPalette);
-        this.holographicParts.palette = floatingPalette;
+        palMesh.position.set(0.38, 0.04, 0.04);
+        palMesh.rotation.y = -0.35;
+        holoGroup.add(palMesh);
 
+        holoGroup.rotation.y = Math.PI;
+        holoGroup.scale.setScalar(0.001);
         this.group.add(holoGroup);
         this.holographicGroup = holoGroup;
     }
 
-    setupStudioLighting() {
-        // Key Light: Cinematic warm light sculpting character silhouette
-        const keyLight = new THREE.DirectionalLight(0xffedd5, 2.6);
-        keyLight.position.set(3.0, 4.5, 3.8);
-        keyLight.castShadow = true;
-        this.scene.add(keyLight);
+    update(animTime, progress) {
+        this.screenTexture.updateByProgress(progress);
 
-        // Rim Light: Cool cyber blue backlight creating razor-sharp edge contrast
-        const rimLight = new THREE.DirectionalLight(0x38bdf8, 4.2);
-        rimLight.position.set(-3.8, 3.2, -2.8);
-        this.scene.add(rimLight);
-
-        // Fill Light: Deep violet studio ambient fill
-        const fillLight = new THREE.PointLight(0x6366f1, 2.5, 16);
-        fillLight.position.set(0, 1.8, 2.8);
-        this.scene.add(fillLight);
-
-        const ambient = new THREE.AmbientLight(0x0e1026, 2.2);
-        this.scene.add(ambient);
-    }
-
-    loadPhotorealisticCharacter() {
-        // Load the 91-bone fully-rigged photorealistic adult male character
-        const loader = new GLTFLoader();
-        loader.load(
-            '/models/character.glb',
-            (gltf) => {
-                const model = gltf.scene;
-                this.characterModel = model;
-
-                // Position character seated naturally at the workstation
-                model.position.set(0.2, -1.02, 0.72);
-                model.scale.set(0.92, 0.92, 0.92);
-
-                // Enhance materials with photorealistic PBR properties
-                model.traverse((child) => {
-                    if (child.isMesh) {
-                        child.castShadow = true;
-                        child.receiveShadow = true;
-
-                        if (child.material) {
-                            child.material.roughness = 0.65;
-                            child.material.metalness = 0.15;
-                        }
-                    }
-
-                    // Map skeletal bones
-                    if (child.isBone) {
-                        this.bones[child.name] = child;
-                    }
-                });
-
-                // -------------------------------------------------------------
-                // Configure Natural Seated Workstation Pose:
-                // Sitting in chair, legs bent, arms poised at laptop & mouse
-                // -------------------------------------------------------------
-                if (this.bones['LeftUpLeg']) this.bones['LeftUpLeg'].rotation.x = -Math.PI * 0.48;
-                if (this.bones['RightUpLeg']) this.bones['RightUpLeg'].rotation.x = -Math.PI * 0.48;
-                if (this.bones['LeftLeg']) this.bones['LeftLeg'].rotation.x = Math.PI * 0.46;
-                if (this.bones['RightLeg']) this.bones['RightLeg'].rotation.x = Math.PI * 0.46;
-
-                // Left Arm: Reaching naturally to laptop keyboard
-                if (this.bones['LeftArm']) this.bones['LeftArm'].rotation.set(0.72, 0.1, -0.32);
-                if (this.bones['LeftForeArm']) this.bones['LeftForeArm'].rotation.set(0.85, -0.25, 0.28);
-
-                // Right Arm: Reaching naturally to wireless mouse
-                if (this.bones['RightArm']) this.bones['RightArm'].rotation.set(0.68, -0.15, 0.32);
-                if (this.bones['RightForeArm']) this.bones['RightForeArm'].rotation.set(0.82, 0.28, -0.22);
-
-                // Head: Tilted naturally down looking at laptop screen
-                if (this.bones['Head']) this.bones['Head'].rotation.set(0.28, 0, 0);
-
-                // -------------------------------------------------------------
-                // Attach Premium Polarized Black Tech Sunglasses
-                // (Tony Stark / Futuristic Entrepreneur Aesthetic)
-                // -------------------------------------------------------------
-                this.attachLuxurySunglasses(this.bones['Head'] || model);
-
-                this.group.add(model);
-                this.isGLBReady = true;
-            },
-            undefined,
-            (err) => {
-                console.warn('Fallback character active; GLB note:', err);
-            }
-        );
-    }
-
-    attachLuxurySunglasses(headParent) {
-        // Custom modeled aerodynamic polarized black sunglasses with metallic temples
-        const glassesGroup = new THREE.Group();
-        glassesGroup.position.set(0, 0.12, 0.14); // Locked in front of eyes
-
-        // Frame: Matte black titanium
-        const frameMat = new THREE.MeshPhysicalMaterial({
-            color: 0x08090f,
-            metalness: 0.95,
-            roughness: 0.15,
-            clearcoat: 0.8
-        });
-
-        // Bridge & Browbar
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.012, 0.015), frameMat);
-        glassesGroup.add(bridge);
-
-        // Left & Right Lenses (Deep polarized black with mirror specular reflection)
-        const lensGeo = new THREE.BoxGeometry(0.065, 0.038, 0.008);
-        const lensMat = new THREE.MeshPhysicalMaterial({
-            color: 0x030408,
-            metalness: 0.98,
-            roughness: 0.03,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.05,
-            reflectivity: 1.0,
-            transparent: true,
-            opacity: 0.96
-        });
-
-        const leftLens = new THREE.Mesh(lensGeo, lensMat);
-        leftLens.position.set(-0.042, -0.01, 0);
-        leftLens.rotation.y = 0.08;
-        glassesGroup.add(leftLens);
-
-        const rightLens = new THREE.Mesh(lensGeo, lensMat);
-        rightLens.position.set(0.042, -0.01, 0);
-        rightLens.rotation.y = -0.08;
-        glassesGroup.add(rightLens);
-
-        // Temples / Arms
-        const templeGeo = new THREE.BoxGeometry(0.008, 0.01, 0.16);
-        const leftTemple = new THREE.Mesh(templeGeo, frameMat);
-        leftTemple.position.set(-0.078, -0.005, -0.075);
-        leftTemple.rotation.y = -0.06;
-        glassesGroup.add(leftTemple);
-
-        const rightTemple = new THREE.Mesh(templeGeo, frameMat);
-        rightTemple.position.set(0.078, -0.005, -0.075);
-        rightTemple.rotation.y = 0.06;
-        glassesGroup.add(rightTemple);
-
-        headParent.add(glassesGroup);
-    }
-
-    update(time, stageIndex = 0) {
-        // Update the 1024x640 Code2Cloud IDE screen texture
-        this.screenTexture.update(time);
-
-        // -------------------------------------------------------------
-        // Skeletal Animation on Photorealistic Character
-        // -------------------------------------------------------------
-        if (this.isGLBReady && this.bones) {
-            // Head subtle nodding & breathing cadence
-            if (this.bones['Head']) {
-                const nod = Math.sin(time * 2.8) * 0.018;
-                const turn = Math.sin(time * 1.4) * 0.025;
-                this.bones['Head'].rotation.x = 0.28 + nod;
-                this.bones['Head'].rotation.y = turn;
-            }
-
-            // Chest breathing expansion
-            if (this.bones['Spine1']) {
-                this.bones['Spine1'].rotation.x = Math.sin(time * 2.0) * 0.01;
-            }
-
-            // Left Hand Typing Rhythm on Laptop Keyboard
-            if (this.bones['LeftHand']) {
-                const typingRhythm = Math.sin(time * 15) * 0.035 + Math.cos(time * 11) * 0.02;
-                this.bones['LeftHand'].rotation.x = typingRhythm;
-                this.bones['LeftHand'].rotation.z = Math.sin(time * 4) * 0.03;
-            }
-
-            // Right Hand Mouse Motion
-            if (this.bones['RightHand']) {
-                const mouseX = Math.cos(time * 2.4) * 0.04;
-                const mouseZ = Math.sin(time * 3.0) * 0.03;
-                this.bones['RightHand'].rotation.y = mouseX;
-                this.bones['RightHand'].rotation.x = mouseZ;
-            }
+        if (this.mixer && this.sittingAction) {
+            this.mixer.setTime(animTime);
         }
 
-        // Mouse mesh sync
-        if (this.mouseMesh) {
-            this.mouseMesh.position.x = 0.48 + Math.cos(time * 2.4) * 0.02;
-            this.mouseMesh.position.z = 0.12 + Math.sin(time * 3.0) * 0.015;
+        // Apply subtle, natural working motion on top of SittingIdle_man's already-seated arm pose!
+        // Note: SittingIdle_man places LeftHand at (+0.17, 0.75, 0.32) & RightHand at (-0.17, 0.75, 0.35).
+        // We add ONLY gentle natural ergonomic micro-oscillations (zero extreme angles!).
+        if (this.isCharacterLoaded && this.baseQuats) {
+            const qTmp = new THREE.Quaternion();
+            const eTmp = new THREE.Euler();
+
+            const applyAdditiveEuler = (boneName, rx, ry, rz) => {
+                const bone = this.bones[boneName];
+                const base = this.baseQuats[boneName];
+                if (!bone || !base) return;
+                eTmp.set(rx, ry, rz, 'XYZ');
+                qTmp.setFromEuler(eTmp);
+                bone.quaternion.copy(base).multiply(qTmp);
+            };
+
+            const isWorking = progress < 0.88;
+            const leftTap = isWorking ? Math.sin(animTime * 11.5) * 0.045 : 0;
+            const rightMouse = isWorking ? Math.sin(animTime * 2.1) * 0.055 : 0;
+            const breath = Math.sin(animTime * 1.9) * 0.015;
+            const subtleNod = Math.sin(animTime * 2.5) * 0.022;
+
+            // Gentle forward focus lean toward the MacBook Pro screen
+            applyAdditiveEuler('Spine1', 0.10 + breath, 0, 0);
+            applyAdditiveEuler('Spine2', 0.06 + breath * 0.5, 0, 0);
+
+            // Gaze shifts naturally down onto MacBook XDR screen & subtle glances left/right toward wing monitors
+            const monitorGlance = progress >= 0.72 ? 0.14 : progress >= 0.25 && progress < 0.42 ? -0.14 : 0;
+            applyAdditiveEuler('Neck', 0.12, monitorGlance * 0.35, 0);
+            applyAdditiveEuler('Head', 0.15 + subtleNod, monitorGlance * 0.65 + Math.sin(animTime * 0.8) * 0.03, 0);
+
+            // Left Hand subtle active typing over MacBook keyboard
+            applyAdditiveEuler('LeftForeArm', 0.05 + leftTap * 0.4, 0, 0.05);
+            applyAdditiveEuler('LeftHand', leftTap, 0, 0);
+
+            // Right Hand subtle mouse navigation
+            applyAdditiveEuler('RightArm', 0, -0.06 + rightMouse * 0.3, 0.06);
+            applyAdditiveEuler('RightForeArm', 0.04, rightMouse, 0);
+            applyAdditiveEuler('RightHand', 0, rightMouse * 0.6, 0);
         }
 
-        // Dynamic Laptop Screen Light
+        if (this.workstation?.mouseGroup) {
+            this.workstation.mouseGroup.position.x = -0.28 + Math.sin(animTime * 2.1) * 0.016;
+            this.workstation.mouseGroup.position.z = -0.14 + Math.cos(animTime * 1.6) * 0.012;
+        }
+
+        if (this.holographicGroup && this.holographicParts.button && this.holographicParts.btnMat) {
+            let holoStrength = 0;
+            if (progress >= 0.44 && progress <= 0.73) {
+                if (progress < 0.51) holoStrength = (progress - 0.44) / 0.07;
+                else if (progress > 0.66) holoStrength = (0.73 - progress) / 0.07;
+                else holoStrength = 1;
+            }
+            const eased = holoStrength * holoStrength * (3 - 2 * holoStrength);
+            this.holographicGroup.scale.setScalar(Math.max(0.001, eased));
+            this.holographicGroup.position.y = 0.05 + eased * 0.24 + Math.sin(animTime * 2.4) * 0.012 * eased;
+
+            const editRatio = Math.min(1, Math.max(0, (progress - 0.50) / 0.10));
+            const activeCol = new THREE.Color(0xf97316).lerp(new THREE.Color(0x8b5cf6), editRatio);
+            this.holographicParts.btnMat.color.copy(activeCol);
+            this.holographicParts.btnMat.emissive.copy(activeCol);
+            this.holographicParts.button.rotation.y = Math.sin(animTime * 1.4) * 0.08 * eased;
+        }
+
         if (this.screenLight) {
-            const isEditing = this.screenTexture.phase >= 2;
-            this.screenLight.color.setHex(isEditing ? 0xc084fc : 0x818cf8);
-            this.screenLight.intensity = 2.8 + Math.sin(time * 5) * 0.4;
+            if (progress >= 0.72) this.screenLight.color.setHex(0x10b981);
+            else if (progress >= 0.50) this.screenLight.color.setHex(0x8b5cf6);
+            else this.screenLight.color.setHex(0x6366f1);
         }
 
-        // Holographic Emerging Element Lift & Rotation
-        if (this.holographicGroup) {
-            const isHoloActive = (stageIndex === 2 || stageIndex === 3 || this.screenTexture.phase >= 2);
-            const targetY = isHoloActive ? 0.48 + Math.sin(time * 2.5) * 0.03 : -0.2;
-            const targetScale = isHoloActive ? 1.0 : 0.001;
-
-            this.holographicGroup.position.y += (targetY - this.holographicGroup.position.y) * 0.08;
-            this.holographicGroup.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08);
-
-            if (this.holographicParts.button) {
-                this.holographicParts.button.rotation.y = Math.sin(time * 1.5) * 0.08;
-            }
-            if (this.holographicParts.beam) {
-                this.holographicParts.beam.rotation.y += 0.02;
-            }
-        }
-
-        // Dust particle slow drift
         if (this.dustParticles) {
-            this.dustParticles.rotation.y = time * 0.02;
+            this.dustParticles.rotation.y = animTime * 0.025;
         }
     }
 }

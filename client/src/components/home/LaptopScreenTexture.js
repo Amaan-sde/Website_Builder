@@ -1,386 +1,561 @@
 import * as THREE from 'three';
 
 /**
- * LaptopScreenTexture
- * Generates an animated, ultra-high-resolution dynamic canvas texture
- * representing the real Code2Cloud AI Website Builder IDE interface.
+ * MultiScreenController
+ * Synchronizes all 3 workstation displays strictly by external normalized timeline progress (0.0 -> 1.0):
+ * - Screen 1 (MacBook Pro): Actual Code2Cloud IDE Workspace (Prompt -> Build -> Visual Editor -> Deploy)
+ * - Screen 2 (Left Monitor): AI Generation & Live Syntax-Highlighted Multi-File Code Stream
+ * - Screen 3 (Right Monitor): Cloud Deployment Pipeline, Docker Cluster & SSL Telemetry
+ *
+ * Strictly deterministic from progress so pausing stops all screens at the exact frame.
  */
 export class LaptopScreenTexture {
     constructor() {
-        this.width = 1024;
-        this.height = 640;
+        // Screen 1: MacBook Pro Retina XDR Canvas
+        this.width = 1280;
+        this.height = 800;
         this.canvas = document.createElement('canvas');
         this.canvas.width = this.width;
         this.canvas.height = this.height;
         this.ctx = this.canvas.getContext('2d');
-
         this.texture = new THREE.CanvasTexture(this.canvas);
+        this.texture.colorSpace = THREE.SRGBColorSpace;
         this.texture.minFilter = THREE.LinearFilter;
         this.texture.magFilter = THREE.LinearFilter;
 
-        this.phase = 0; // 0: Idea/Prompt, 1: Code Generation, 2: Visual Editor, 3: Deploying, 4: Live
-        this.phaseProgress = 0;
-        this.lastTime = 0;
+        // Screen 2: Left Monitor (AI Generation & Code Stream)
+        this.leftCanvas = document.createElement('canvas');
+        this.leftCanvas.width = 960;
+        this.leftCanvas.height = 540;
+        this.leftCtx = this.leftCanvas.getContext('2d');
+        this.leftTexture = new THREE.CanvasTexture(this.leftCanvas);
+        this.leftTexture.colorSpace = THREE.SRGBColorSpace;
+
+        // Screen 3: Right Monitor (Cloud Deployment & Telemetry)
+        this.rightCanvas = document.createElement('canvas');
+        this.rightCanvas.width = 960;
+        this.rightCanvas.height = 540;
+        this.rightCtx = this.rightCanvas.getContext('2d');
+        this.rightTexture = new THREE.CanvasTexture(this.rightCanvas);
+        this.rightTexture.colorSpace = THREE.SRGBColorSpace;
+
+        this.lastDrawnProgress = -1;
     }
 
-    setPhase(phase, progress = 0) {
-        this.phase = phase;
-        this.phaseProgress = progress;
+    /**
+     * Draw all three workstation screens for normalized movie progress t in [0, 1].
+     */
+    updateByProgress(t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        // Avoid redundant redraws when frozen / paused at exact same progress
+        if (Math.abs(clamped - this.lastDrawnProgress) < 0.0002) return;
+        this.lastDrawnProgress = clamped;
+
+        this.drawMacBookScreen(clamped);
+        this.drawLeftMonitor(clamped);
+        this.drawRightMonitor(clamped);
     }
 
+    // Backwards-compatible wrapper if called with time in seconds
     update(time) {
+        const loopT = (time % 24) / 24;
+        this.updateByProgress(loopT);
+    }
+
+    drawMacBookScreen(t) {
         const ctx = this.ctx;
         const w = this.width;
         const h = this.height;
 
-        // Auto-advance loop if not driven externally
-        const loopTime = (time % 20);
-        if (loopTime < 4) {
-            this.phase = 0;
-            this.phaseProgress = loopTime / 4;
-        } else if (loopTime < 8) {
-            this.phase = 1;
-            this.phaseProgress = (loopTime - 4) / 4;
-        } else if (loopTime < 13) {
-            this.phase = 2;
-            this.phaseProgress = (loopTime - 8) / 5;
-        } else if (loopTime < 17) {
-            this.phase = 3;
-            this.phaseProgress = (loopTime - 13) / 4;
-        } else {
-            this.phase = 4;
-            this.phaseProgress = (loopTime - 17) / 3;
-        }
+        // Determine narrative phase
+        // 0.00 - 0.22: Phase 0 (Idea & Prompt Typing)
+        // 0.22 - 0.45: Phase 1 (AI Building Website)
+        // 0.45 - 0.72: Phase 2 (Visual Editor: Selecting button, orange -> violet, spacing/typography)
+        // 0.72 - 0.88: Phase 3 (Deploying Container)
+        // 0.88 - 1.00: Phase 4 (Live Website Revealed)
+        let phase = 0;
+        if (t >= 0.88) phase = 4;
+        else if (t >= 0.72) phase = 3;
+        else if (t >= 0.45) phase = 2;
+        else if (t >= 0.22) phase = 1;
 
         // -------------------------------------------------------------
-        // Background Base (Dark Obsidian IDE)
+        // Base Background (Exact Code2Cloud Dark Slate #080810)
         // -------------------------------------------------------------
-        ctx.fillStyle = '#0a0c18';
+        ctx.fillStyle = '#080810';
         ctx.fillRect(0, 0, w, h);
 
         // -------------------------------------------------------------
-        // Top Window Titlebar
+        // Top Code2Cloud Workspace Navbar (54px)
         // -------------------------------------------------------------
-        ctx.fillStyle = '#101326';
-        ctx.fillRect(0, 0, w, 44);
+        ctx.fillStyle = '#0f0f1a';
+        ctx.fillRect(0, 0, w, 54);
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.beginPath(); ctx.moveTo(0, 54); ctx.lineTo(w, 54); ctx.stroke();
 
-        // Window Dots
-        ctx.fillStyle = '#ff5f56';
-        ctx.beginPath(); ctx.arc(24, 22, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffbd2e';
-        ctx.beginPath(); ctx.arc(44, 22, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#27c93f';
-        ctx.beginPath(); ctx.arc(64, 22, 6, 0, Math.PI * 2); ctx.fill();
+        // Traffic dots & Brand
+        ctx.fillStyle = '#ff5f56'; ctx.beginPath(); ctx.arc(24, 27, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffbd2e'; ctx.beginPath(); ctx.arc(44, 27, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#27c93f'; ctx.beginPath(); ctx.arc(64, 27, 6, 0, Math.PI * 2); ctx.fill();
 
-        // Project Title & Brand
+        // Code2Cloud Logo Mark
+        ctx.fillStyle = '#6366f1';
+        ctx.beginPath(); ctx.roundRect(92, 13, 28, 28, 7); ctx.fill();
         ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillText('Code2Cloud IDE', 92, 26);
-
-        ctx.fillStyle = '#818cf8';
-        ctx.font = '12px "JetBrains Mono", monospace';
-        ctx.fillText('• project / aether-hypercar', 210, 26);
-
-        // Top-right Deploy & Status Button
-        const isDeployPhase = this.phase >= 3;
-        ctx.fillStyle = isDeployPhase ? '#10b981' : '#6366f1';
-        ctx.beginPath();
-        ctx.roundRect(w - 140, 9, 120, 26, 6);
-        ctx.fill();
+        ctx.font = 'bold 16px -apple-system, sans-serif';
+        ctx.fillText('C', 100, 33);
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(isDeployPhase ? '🚀 DEPLOYED LIVE' : '⚡ 1-CLICK DEPLOY', w - 128, 26);
-
-        // -------------------------------------------------------------
-        // Split Layout: Left AI Chat/File Tree (260px)
-        // -------------------------------------------------------------
-        ctx.fillStyle = '#0c0e1e';
-        ctx.fillRect(0, 44, 260, h - 44);
-        ctx.strokeStyle = '#1e2238';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(0, 44, 260, h - 44);
-
-        // Left Panel Header
-        ctx.fillStyle = '#a5b4fc';
-        ctx.font = 'bold 11px "JetBrains Mono", monospace';
-        ctx.fillText('AI CONVERSATION & FILES', 20, 72);
-
-        // Simulated AI Prompt Chat Bubble
-        ctx.fillStyle = '#151833';
-        ctx.beginPath();
-        ctx.roundRect(16, 88, 228, 86, 8);
-        ctx.fill();
-        ctx.strokeStyle = '#2d3356';
-        ctx.stroke();
-
-        ctx.fillStyle = '#818cf8';
-        ctx.font = 'bold 10px "JetBrains Mono", monospace';
-        ctx.fillText('USER PROMPT:', 26, 108);
-
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '11px sans-serif';
-        ctx.fillText('"Build an ultra-luxury electric', 26, 126);
-        ctx.fillText('hypercar showcase with 3D specs,', 26, 142);
-        ctx.fillText('range telemetry & preorder VIP."', 26, 158);
-
-        // File Tree List
-        ctx.fillStyle = '#64748b';
-        ctx.font = 'bold 10px "JetBrains Mono", monospace';
-        ctx.fillText('PROJECT FILES', 20, 204);
-
-        const files = [
-            { name: '📄 index.html', active: true, tag: 'SYNTHESIZED' },
-            { name: '🎨 styles.css', active: false, tag: 'TAILWIND' },
-            { name: '⚡ configurator.js', active: false, tag: 'THREE.JS' },
-            { name: '📦 package.json', active: false, tag: 'VITE' }
-        ];
-
-        files.forEach((f, i) => {
-            const y = 224 + i * 32;
-            if (f.active) {
-                ctx.fillStyle = '#1e2348';
-                ctx.beginPath();
-                ctx.roundRect(14, y - 14, 232, 26, 6);
-                ctx.fill();
-            }
-            ctx.fillStyle = f.active ? '#ffffff' : '#94a3b8';
-            ctx.font = '11px "JetBrains Mono", monospace';
-            ctx.fillText(f.name, 26, y + 3);
-
-            ctx.fillStyle = f.active ? '#38bdf8' : '#475569';
-            ctx.font = '9px monospace';
-            ctx.fillText(f.tag, 185, y + 3);
-        });
-
-        // Left Panel Bottom Telemetry Status
-        ctx.fillStyle = '#10142b';
-        ctx.beginPath();
-        ctx.roundRect(16, h - 80, 228, 64, 8);
-        ctx.fill();
-
-        ctx.fillStyle = '#22c55e';
-        ctx.beginPath(); ctx.arc(30, h - 48, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText('Gemini 2.0 Engine Active', 42, h - 44);
+        ctx.font = 'bold 16px -apple-system, sans-serif';
+        ctx.fillText('Code2Cloud', 130, 32);
 
         ctx.fillStyle = '#64748b';
-        ctx.font = '10px "JetBrains Mono", monospace';
-        ctx.fillText('Cluster: 3 Nodes (Healthy)', 42, h - 28);
+        ctx.font = '13px monospace';
+        ctx.fillText('/ aether-hypercar', 228, 32);
 
-        // -------------------------------------------------------------
-        // Center Main Preview Canvas (260px -> w - 240px)
-        // -------------------------------------------------------------
-        const mainW = w - 260 - 240;
-        const mainX = 260;
-
-        // Canvas Header (Device viewports)
-        ctx.fillStyle = '#0d1022';
-        ctx.fillRect(mainX, 44, mainW, 36);
-
+        // Top Center Mode Tabs: Split | Preview | Code
+        ctx.fillStyle = '#16162a';
+        ctx.beginPath(); ctx.roundRect(450, 11, 250, 32, 8); ctx.fill();
+        ctx.fillStyle = '#6366f1';
+        ctx.beginPath(); ctx.roundRect(454, 15, 78, 24, 6); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('Split', 478, 31);
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '11px sans-serif';
-        ctx.fillText('Desktop 1440px (100%)', mainX + 24, 66);
+        ctx.fillText('Preview', 550, 31);
+        ctx.fillText('Code', 638, 31);
 
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = 'bold 11px "JetBrains Mono", monospace';
-        ctx.fillText('LIVE PREVIEW & EDITOR', mainX + mainW - 170, 66);
+        // Top-right Controls: Visual Edit Toggle & Deploy Button
+        const isVisualEditActive = phase === 2;
+        ctx.fillStyle = isVisualEditActive ? '#7c3aed' : '#1e1e35';
+        ctx.beginPath(); ctx.roundRect(w - 300, 11, 130, 32, 8); ctx.fill();
+        ctx.fillStyle = isVisualEditActive ? '#ffffff' : '#cbd5e1';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(isVisualEditActive ? '✦ Visual Edit ON' : '✦ Visual Edit', w - 285, 31);
 
-        // Webpage Mockup Container
-        const pageX = mainX + 20;
-        const pageY = 96;
-        const pageW = mainW - 40;
-        const pageH = h - 116;
-
-        ctx.fillStyle = '#070814';
-        ctx.beginPath();
-        ctx.roundRect(pageX, pageY, pageW, pageH, 10);
-        ctx.fill();
-        ctx.strokeStyle = '#1e2446';
-        ctx.stroke();
-
-        // Inside Webpage Mockup: Header Nav
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'black 14px sans-serif';
-        ctx.fillText('AETHER // GT', pageX + 20, pageY + 30);
-
-        ctx.fillStyle = '#64748b';
-        ctx.font = '10px monospace';
-        ctx.fillText('MODELS • TELEMETRY • SPECS • PREORDER', pageX + 160, pageY + 28);
-
-        // Webpage Mockup: Hero Title
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText('1,800 HP Electric Tri-Motor', pageX + 20, pageY + 80);
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '11px sans-serif';
-        ctx.fillText('Zero to sixty in 1.82s. Solid-state cell architecture with carbon active aero.', pageX + 20, pageY + 104);
-
-        // Webpage Mockup: Graphic Car Silhouette / Futuristic Grid
-        const carY = pageY + 130;
-        const grad = ctx.createLinearGradient(pageX + 20, carY, pageX + pageW - 20, carY + 140);
-        grad.addColorStop(0, '#1e1b4b');
-        grad.addColorStop(0.5, '#0f172a');
-        grad.addColorStop(1, '#0284c7');
-
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.roundRect(pageX + 20, carY, pageW - 40, 140, 8);
-        ctx.fill();
-
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        // Car wireframe / speed lines
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
-        for (let l = 0; l < 5; l++) {
-            ctx.beginPath();
-            ctx.moveTo(pageX + 40, carY + 30 + l * 20);
-            ctx.lineTo(pageX + pageW - 60, carY + 20 + l * 22);
-            ctx.stroke();
-        }
-
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = 'bold 20px "JetBrains Mono", monospace';
-        ctx.fillText('260 MPH • 520 MI RANGE', pageX + 40, carY + 110);
-
-        // -------------------------------------------------------------
-        // Visual Editor Target Element: The Inspected Button
-        // -------------------------------------------------------------
-        const btnX = pageX + 20;
-        const btnY = carY + 160;
-        const btnW = 160;
-        const btnH = 38;
-
-        // Button Color: In phase 2/3/4 it changes to electric violet (#8b5cf6), in phase 0/1 it's orange (#f59e0b)
-        const isEdited = this.phase >= 2;
-        const btnColor = isEdited ? '#8b5cf6' : '#f59e0b';
-
-        // Glowing selection outline when in Visual Editor mode
-        if (this.phase === 2) {
-            ctx.strokeStyle = '#c084fc';
-            ctx.lineWidth = 2;
-            ctx.setLineDash([4, 4]);
-            ctx.strokeRect(btnX - 4, btnY - 4, btnW + 8, btnH + 8);
-            ctx.setLineDash([]);
-
-            // Selection Tag
-            ctx.fillStyle = '#8b5cf6';
-            ctx.beginPath();
-            ctx.roundRect(btnX - 4, btnY - 24, 110, 18, 4);
-            ctx.fill();
-
-            ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 9px "JetBrains Mono", monospace';
-            ctx.fillText('<button.cta>', btnX + 4, btnY - 11);
-        }
-
-        // The CTA Button Itself
-        ctx.fillStyle = btnColor;
-        ctx.beginPath();
-        ctx.roundRect(btnX, btnY, btnW, btnH, 8);
-        ctx.fill();
-
+        const isDeploying = phase === 3;
+        const isDeployed = phase === 4;
+        ctx.fillStyle = isDeployed ? '#10b981' : isDeploying ? '#059669' : '#6366f1';
+        ctx.beginPath(); ctx.roundRect(w - 155, 11, 135, 32, 8); ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 12px sans-serif';
-        ctx.fillText('RESERVE VEHICLE →', btnX + 16, btnY + 24);
-
-        // Secondary Button
-        ctx.fillStyle = '#1e2338';
-        ctx.beginPath();
-        ctx.roundRect(btnX + btnW + 14, btnY, 130, btnH, 8);
-        ctx.fill();
-
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = 'semibold 11px sans-serif';
-        ctx.fillText('CONFIGURATOR', btnX + btnW + 28, btnY + 24);
+        ctx.fillText(isDeployed ? '✓ Live Now' : isDeploying ? '⟳ Deploying...' : '🚀 Deploy Site', w - 135, 31);
 
         // -------------------------------------------------------------
-        // Right Panel: Visual Properties Inspector (240px)
+        // Left Sidebar: AI Chat Prompt & File Explorer (310px)
         // -------------------------------------------------------------
-        const rightX = w - 240;
-        ctx.fillStyle = '#0d0f20';
-        ctx.fillRect(rightX, 44, 240, h - 44);
-        ctx.strokeStyle = '#1e2238';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(rightX, 44, 240, h - 44);
+        ctx.fillStyle = '#0c0c16';
+        ctx.fillRect(0, 54, 310, h - 54);
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.beginPath(); ctx.moveTo(310, 54); ctx.lineTo(310, h); ctx.stroke();
 
-        // Header
-        ctx.fillStyle = '#c084fc';
-        ctx.font = 'bold 11px "JetBrains Mono", monospace';
-        ctx.fillText('PROPERTIES INSPECTOR', rightX + 16, 72);
-
-        // Color Swatches Section
+        // File Tree Header
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '10px sans-serif';
-        ctx.fillText('Element Fill Color:', rightX + 16, 102);
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText('PROJECT EXPLORER', 20, 84);
 
-        const swatches = ['#f59e0b', '#8b5cf6', '#10b981', '#06b6d4', '#ec4899'];
-        swatches.forEach((sw, i) => {
-            const sx = rightX + 16 + i * 40;
-            ctx.fillStyle = sw;
-            ctx.beginPath();
-            ctx.arc(sx + 14, 126, 12, 0, Math.PI * 2);
-            ctx.fill();
-
-            if ((isEdited && sw === '#8b5cf6') || (!isEdited && sw === '#f59e0b')) {
-                ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.arc(sx + 14, 126, 15, 0, Math.PI * 2);
-                ctx.stroke();
+        const files = ['index.html', 'styles.css', 'app.js', 'components/Hero.html'];
+        files.forEach((file, i) => {
+            const fy = 104 + i * 32;
+            const visible = phase > 0 || (t / 0.22) > i * 0.2;
+            if (!visible) return;
+            if (i === 0) {
+                ctx.fillStyle = 'rgba(99, 102, 241, 0.16)';
+                ctx.beginPath(); ctx.roundRect(14, fy - 12, 282, 26, 6); ctx.fill();
             }
+            ctx.fillStyle = i === 0 ? '#a5b4fc' : '#94a3b8';
+            ctx.font = '13px "JetBrains Mono", monospace';
+            ctx.fillText(`• ${file}`, 24, fy + 5);
         });
 
-        // Sliders: Border Radius
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '10px sans-serif';
-        ctx.fillText('Border Radius: 8px', rightX + 16, 172);
+        // AI Chat Box on Left Sidebar
+        ctx.fillStyle = '#141428';
+        ctx.beginPath(); ctx.roundRect(16, 260, 278, 175, 12); ctx.fill();
+        ctx.strokeStyle = 'rgba(99, 102, 241, 0.3)';
+        ctx.stroke();
 
-        ctx.fillStyle = '#1e2444';
-        ctx.fillRect(rightX + 16, 184, 200, 6);
-        ctx.fillStyle = '#8b5cf6';
-        ctx.fillRect(rightX + 16, 184, isEdited ? 90 : 40, 6);
+        ctx.fillStyle = '#818cf8';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText('AI ASSISTANT • GEMINI 2.0', 30, 284);
 
-        // Sliders: Padding
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '10px sans-serif';
-        ctx.fillText('Horizontal Padding: 24px', rightX + 16, 222);
+        const fullPrompt = 'Create a futuristic automotive website with an electric hypercar hero, telemetry metrics, and reservation flow.';
+        const promptFraction = phase === 0 ? Math.min(1, t / 0.18) : 1;
+        const shownChars = Math.floor(fullPrompt.length * promptFraction);
+        const promptLines = [];
+        const words = fullPrompt.slice(0, shownChars).split(' ');
+        let line = '';
+        words.forEach((word) => {
+            if ((line + word).length > 34) {
+                promptLines.push(line);
+                line = word + ' ';
+            } else {
+                line += word + ' ';
+            }
+        });
+        if (line) promptLines.push(line);
 
-        ctx.fillStyle = '#1e2444';
-        ctx.fillRect(rightX + 16, 234, 200, 6);
-        ctx.fillStyle = '#8b5cf6';
-        ctx.fillRect(rightX + 16, 234, isEdited ? 120 : 60, 6);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '13px sans-serif';
+        promptLines.forEach((l, li) => {
+            ctx.fillText(l, 30, 312 + li * 20);
+        });
 
-        // Deployment Overlay Card on Bottom Right
-        if (this.phase >= 3) {
-            ctx.fillStyle = '#064e3b';
-            ctx.beginPath();
-            ctx.roundRect(rightX + 12, h - 140, 216, 120, 8);
-            ctx.fill();
-            ctx.strokeStyle = '#10b981';
-            ctx.stroke();
+        // AI Status pill below chat
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.arc(34, 412, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '11px monospace';
+        const statusLabel =
+            phase === 0 ? 'Synthesizing prompt layout...' :
+            phase === 1 ? 'Assembling DOM components (100%)' :
+            phase === 2 ? 'Visual Editor: <button.cta> active' :
+            phase === 3 ? 'Building Docker container (88%)' :
+            'Deployed to https://code2cloud.online';
+        ctx.fillText(statusLabel, 46, 416);
 
-            ctx.fillStyle = '#34d399';
-            ctx.font = 'bold 11px "JetBrains Mono", monospace';
-            ctx.fillText('CLOUD DEPLOYMENT', rightX + 24, h - 116);
+        // Prompt Input at Bottom Left
+        ctx.fillStyle = '#16162a';
+        ctx.beginPath(); ctx.roundRect(16, h - 100, 278, 76, 12); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('Ask AI for targeted refinements...', 30, h - 66);
 
-            ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 12px sans-serif';
-            ctx.fillText('Status: Live 100%', rightX + 24, h - 94);
+        // -------------------------------------------------------------
+        // Right Visual Inspector Panel (appears during Phase 2: Visual Editor)
+        // -------------------------------------------------------------
+        const inspectorW = phase === 2 ? 270 : 0;
+        const previewX = 330;
+        const previewW = w - 350 - inspectorW;
 
-            ctx.fillStyle = '#a7f3d0';
-            ctx.font = '10px monospace';
-            ctx.fillText('https://code2cloud.online', rightX + 24, h - 74);
-            ctx.fillText('/site/aether-gt', rightX + 24, h - 60);
+        if (phase === 2) {
+            const ix = w - 265;
+            ctx.fillStyle = '#101224';
+            ctx.fillRect(ix, 54, 265, h - 54);
+            ctx.strokeStyle = 'rgba(139, 92, 246, 0.35)';
+            ctx.beginPath(); ctx.moveTo(ix, 54); ctx.lineTo(ix, h); ctx.stroke();
 
+            ctx.fillStyle = '#c084fc';
+            ctx.font = 'bold 12px monospace';
+            ctx.fillText('VISUAL INSPECTOR', ix + 20, 86);
+
+            ctx.fillStyle = '#1a1d36';
+            ctx.beginPath(); ctx.roundRect(ix + 18, 100, 228, 34, 8); ctx.fill();
+            ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 12px monospace';
+            ctx.fillText('<button.cta-primary>', ix + 28, 121);
+
+            // Color transformation progress inside Phase 2 (0.45 -> 0.72)
+            const editT = Math.min(1, Math.max(0, (t - 0.48) / 0.16));
+            ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif';
+            ctx.fillText('Background Accent', ix + 20, 168);
+
+            const swatches = ['#f97316', '#f59e0b', '#8b5cf6', '#06b6d4', '#10b981'];
+            swatches.forEach((col, si) => {
+                const sx = ix + 36 + si * 44;
+                ctx.fillStyle = col;
+                ctx.beginPath(); ctx.arc(sx, 198, 14, 0, Math.PI * 2); ctx.fill();
+
+                const isSelected = (editT < 0.4 && si === 0) || (editT >= 0.4 && si === 2);
+                if (isSelected) {
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+                    ctx.beginPath(); ctx.arc(sx, 198, 18, 0, Math.PI * 2); ctx.stroke();
+                    ctx.lineWidth = 1;
+                }
+            });
+
+            // Radius & Spacing Sliders
+            const radiusVal = Math.round(8 + editT * 10);
+            const padVal = Math.round(18 + editT * 16);
+
+            ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif';
+            ctx.fillText(`Border Radius: ${radiusVal}px`, ix + 20, 250);
+            ctx.fillStyle = '#1e223d'; ctx.fillRect(ix + 20, 266, 220, 6);
+            ctx.fillStyle = '#8b5cf6'; ctx.fillRect(ix + 20, 266, 60 + editT * 90, 6);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText(`Horizontal Padding: ${padVal}px`, ix + 20, 310);
+            ctx.fillStyle = '#1e223d'; ctx.fillRect(ix + 20, 326, 220, 6);
+            ctx.fillStyle = '#8b5cf6'; ctx.fillRect(ix + 20, 326, 80 + editT * 110, 6);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText('Typography: Inter SemiBold', ix + 20, 370);
+            ctx.fillStyle = '#181b30';
+            ctx.beginPath(); ctx.roundRect(ix + 20, 384, 220, 36, 8); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.font = '12px sans-serif';
+            ctx.fillText('Font Size: 15px · Track: -0.02em', ix + 30, 406);
+        }
+
+        // -------------------------------------------------------------
+        // Center Website Canvas (Generated Automotive Site inside IDE)
+        // -------------------------------------------------------------
+        const siteY = 76;
+        const siteH = h - 98;
+        ctx.fillStyle = '#060711';
+        ctx.beginPath(); ctx.roundRect(previewX, siteY, previewW, siteH, 12); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.stroke();
+
+        // Site Top Navigation Bar (appears t > 0.14)
+        const navOpacity = Math.min(1, Math.max(0.15, (t - 0.1) / 0.12));
+        ctx.save();
+        ctx.globalAlpha = navOpacity;
+        ctx.fillStyle = '#0d0f20';
+        ctx.beginPath(); ctx.roundRect(previewX + 16, siteY + 14, previewW - 32, 46, 8); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+        ctx.fillText('AETHER // GT', previewX + 34, siteY + 42);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif';
+        ctx.fillText('Performance   Architecture   Telemetry   Specs', previewX + 170, siteY + 42);
+        ctx.restore();
+
+        // Hero Typography inside Generated Website
+        const heroOpacity = Math.min(1, Math.max(0.1, (t - 0.18) / 0.14));
+        ctx.save();
+        ctx.globalAlpha = heroOpacity;
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 11px monospace';
+        ctx.fillText('ELECTRIC GRAN TURISMO • SERIES 01', previewX + 36, siteY + 104);
+
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 34px -apple-system, sans-serif';
+        ctx.fillText('1,800 HP Autonomous', previewX + 36, siteY + 148);
+        ctx.fillText('Hypercar Engineering.', previewX + 36, siteY + 188);
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '14px sans-serif';
+        ctx.fillText('Dual carbon-ceramic motors, solid-state 120 kWh powertrain & aero.', previewX + 36, siteY + 220);
+        ctx.restore();
+
+        // Futuristic Automotive Render Panel inside Site
+        const cardOpacity = Math.min(1, Math.max(0.1, (t - 0.25) / 0.15));
+        ctx.save();
+        ctx.globalAlpha = cardOpacity;
+        const cg = ctx.createLinearGradient(previewX + 36, siteY + 245, previewX + previewW - 36, siteY + 430);
+        cg.addColorStop(0, '#1e1b4b');
+        cg.addColorStop(0.5, '#0f172a');
+        cg.addColorStop(1, '#0369a1');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.roundRect(previewX + 36, siteY + 245, previewW - 72, 175, 12); ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.stroke();
+
+        // Car silhouette wireframe inside site
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(previewX + 80, siteY + 370);
+        ctx.quadraticCurveTo(previewX + 180, siteY + 280, previewX + 320, siteY + 295);
+        ctx.quadraticCurveTo(previewX + 430, siteY + 305, previewX + 510, siteY + 368);
+        ctx.lineTo(previewX + 80, siteY + 370);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+
+        ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 20px monospace';
+        ctx.fillText('1.82s  0-60 MPH  •  520 MI RANGE', previewX + 64, siteY + 398);
+        ctx.restore();
+
+        // -------------------------------------------------------------
+        // The Interactive Target Button (<button.cta-primary>)
+        // Starts Orange (#f97316), turns Electric Violet (#8b5cf6) in Visual Editor!
+        // -------------------------------------------------------------
+        const editT = phase >= 2 ? (phase === 2 ? Math.min(1, Math.max(0, (t - 0.48) / 0.16)) : 1) : 0;
+        const btnBg = editT >= 0.4 ? '#8b5cf6' : '#f97316';
+        const btnR = 8 + editT * 10;
+        const btnW = 195 + editT * 35;
+        const btnH = 44 + editT * 4;
+        const btnX = previewX + 36;
+        const btnY = siteY + 448;
+
+        if (phase >= 1) {
+            if (phase === 2) {
+                // Visual Editor Inspector Selection Outline
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash([5, 4]);
+                ctx.strokeRect(btnX - 5, btnY - 5, btnW + 10, btnH + 10);
+                ctx.setLineDash([]);
+                ctx.lineWidth = 1;
+
+                // Violet inspector tag badge matching Workspace.jsx
+                ctx.fillStyle = '#7c3aed';
+                ctx.beginPath(); ctx.roundRect(btnX - 5, btnY - 26, 130, 20, 5); ctx.fill();
+                ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px monospace';
+                ctx.fillText('button.cta-primary', btnX + 3, btnY - 12);
+            }
+
+            ctx.fillStyle = btnBg;
+            ctx.beginPath(); ctx.roundRect(btnX, btnY, btnW, btnH, btnR); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px sans-serif';
+            ctx.fillText('RESERVE CHASSIS →', btnX + 26 + editT * 14, btnY + 27);
+        }
+
+        // Bottom Feature Metric Cards inside Site
+        if (phase >= 1) {
+            const metricTitles = [
+                { k: 'DOWNFORCE', v: '980 KG ACTIVE' },
+                { k: 'POWERTRAIN', v: 'TRI-MOTOR AWD' },
+                { k: 'CHARGING', v: '10 MIN (80%)' }
+            ];
+            const cardW = (previewW - 96) / 3;
+            metricTitles.forEach((m, mi) => {
+                const mx = previewX + 36 + mi * (cardW + 12);
+                const my = siteY + 520;
+                ctx.fillStyle = 'rgba(255,255,255,0.03)';
+                ctx.beginPath(); ctx.roundRect(mx, my, cardW, 74, 8); ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.stroke();
+                ctx.fillStyle = '#64748b'; ctx.font = 'bold 10px monospace';
+                ctx.fillText(m.k, mx + 14, my + 24);
+                ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+                ctx.fillText(m.v, mx + 14, my + 50);
+            });
+        }
+
+        // -------------------------------------------------------------
+        // Deployment Modal Overlay inside MacBook (Phase 3 & 4)
+        // -------------------------------------------------------------
+        if (phase >= 3) {
+            const deployP = phase === 4 ? 1 : Math.min(1, (t - 0.72) / 0.16);
+            ctx.fillStyle = 'rgba(8, 10, 20, 0.86)';
+            ctx.beginPath(); ctx.roundRect(previewX + 40, siteY + 120, previewW - 80, 310, 16); ctx.fill();
+            ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1;
+
+            ctx.fillStyle = '#34d399'; ctx.font = 'bold 13px monospace';
+            ctx.fillText(deployP >= 1 ? '✓ YOUR WEBSITE IS LIVE' : '⟳ CLOUD DEPLOYMENT IN PROGRESS', previewX + 74, siteY + 166);
+
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 26px sans-serif';
+            ctx.fillText(`${Math.round(deployP * 100)}% Complete`, previewX + 74, siteY + 206);
+
+            // Progress track
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath(); ctx.roundRect(previewX + 74, siteY + 226, previewW - 148, 12, 6); ctx.fill();
             ctx.fillStyle = '#10b981';
-            ctx.fillText('SSL TLSv1.3 • Port 3000 LB', rightX + 24, h - 38);
+            ctx.beginPath(); ctx.roundRect(previewX + 74, siteY + 226, (previewW - 148) * deployP, 12, 6); ctx.fill();
+
+            ctx.fillStyle = '#cbd5e1'; ctx.font = '13px monospace';
+            ctx.fillText('• Container replicas: 3/3 Active (AWS EC2 Load Balanced)', previewX + 74, siteY + 270);
+            ctx.fillText('• SSL Certificate: Let\'s Encrypt TLSv1.3 Verified', previewX + 74, siteY + 296);
+
+            if (deployP >= 0.95) {
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+                ctx.beginPath(); ctx.roundRect(previewX + 74, siteY + 324, previewW - 148, 56, 10); ctx.fill();
+                ctx.fillStyle = '#6ee7b7'; ctx.font = 'bold 16px monospace';
+                ctx.fillText('LIVE URL: https://code2cloud.online/site/aether-gt', previewX + 94, siteY + 358);
+            }
         }
 
         this.texture.needsUpdate = true;
+    }
+
+    drawLeftMonitor(t) {
+        const ctx = this.leftCtx;
+        const w = this.leftCanvas.width;
+        const h = this.leftCanvas.height;
+
+        ctx.fillStyle = '#070812';
+        ctx.fillRect(0, 0, w, h);
+
+        // Top Bar
+        ctx.fillStyle = '#101224';
+        ctx.fillRect(0, 0, w, 44);
+        ctx.fillStyle = '#818cf8';
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText('AI SYNTHESIS ENGINE & MULTI-FILE SOURCE DIFF', 24, 28);
+
+        const codeLines = [
+            '// Synthesized by Gemini 2.0 Structured Pipeline',
+            'export default function AetherHypercarHero() {',
+            '  return (',
+            '    <section className="relative bg-obsidian-950 text-white">',
+            '      <nav className="flex items-center justify-between px-8">',
+            '        <Brand>AETHER // GT</Brand>',
+            '        <Menu items={["Performance", "Aero", "Telemetry"]} />',
+            '      </nav>',
+            '      <h1 className="text-6xl font-black">1,800 HP Tri-Motor</h1>',
+            '      <Button',
+            t >= 0.56 ? '        className="bg-violet-600 px-8 py-3.5 rounded-2xl"' : '        className="bg-orange-500 px-6 py-3 rounded-lg"',
+            '      >',
+            '        RESERVE CHASSIS →',
+            '      </Button>',
+            '    </section>',
+            '  );',
+            '}'
+        ];
+
+        const shownLines = Math.max(3, Math.floor(codeLines.length * Math.min(1, t * 2.5)));
+        codeLines.slice(0, shownLines).forEach((line, idx) => {
+            const y = 84 + idx * 26;
+            const isHighlighted = t >= 0.45 && t < 0.72 && idx === 10;
+            if (isHighlighted) {
+                ctx.fillStyle = 'rgba(139, 92, 246, 0.25)';
+                ctx.fillRect(16, y - 18, w - 32, 24);
+            }
+            ctx.fillStyle = '#475569';
+            ctx.font = '13px monospace';
+            ctx.fillText(String(idx + 1).padStart(2, '0'), 24, y);
+
+            ctx.fillStyle = line.includes('bg-violet') ? '#c084fc' : line.includes('bg-orange') ? '#fb923c' : idx === 0 ? '#34d399' : '#cbd5e1';
+            ctx.font = '15px "JetBrains Mono", monospace';
+            ctx.fillText(line, 64, y);
+        });
+
+        this.leftTexture.needsUpdate = true;
+    }
+
+    drawRightMonitor(t) {
+        const ctx = this.rightCtx;
+        const w = this.rightCanvas.width;
+        const h = this.rightCanvas.height;
+
+        ctx.fillStyle = '#070812';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.fillStyle = '#101224';
+        ctx.fillRect(0, 0, w, 44);
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText('CLOUD DEPLOYMENT & PROMETHEUS TELEMETRY', 24, 28);
+
+        // Cluster Cards
+        ['backend-replica-1', 'backend-replica-2', 'backend-replica-3'].forEach((node, i) => {
+            const bx = 24 + i * 308;
+            ctx.fillStyle = '#0f1224';
+            ctx.beginPath(); ctx.roundRect(bx, 70, 290, 100, 10); ctx.fill();
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)'; ctx.stroke();
+
+            ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(bx + 22, 98, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px monospace';
+            ctx.fillText(node, bx + 36, 103);
+            ctx.fillStyle = '#94a3b8'; ctx.font = '12px monospace';
+            ctx.fillText('HEALTH: UP  •  CPU: 14.2%', bx + 20, 134);
+            ctx.fillText('LATENCY: 12ms  •  TLS: ON', bx + 20, 154);
+        });
+
+        // Telemetry Graph Grid
+        ctx.strokeStyle = 'rgba(99, 102, 241, 0.2)';
+        for (let gx = 24; gx <= w - 24; gx += 60) {
+            ctx.beginPath(); ctx.moveTo(gx, 200); ctx.lineTo(gx, 460); ctx.stroke();
+        }
+        for (let gy = 200; gy <= 460; gy += 52) {
+            ctx.beginPath(); ctx.moveTo(24, gy); ctx.lineTo(w - 24, gy); ctx.stroke();
+        }
+
+        // Real-time throughput curve
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(24, 410);
+        for (let i = 0; i <= 18; i++) {
+            const x = 24 + i * ((w - 48) / 18);
+            const y = 330 - Math.sin(i * 0.6 + t * 8) * 65 - (t >= 0.72 ? 40 : 0);
+            ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.lineWidth = 1;
+
+        ctx.fillStyle = t >= 0.72 ? '#10b981' : '#818cf8';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText(
+            t >= 0.88 ? 'PRODUCTION LIVE: https://code2cloud.online/site/aether-gt' : 'STATUS: 3-CONTAINER NGINX LOAD BALANCED READY',
+            24,
+            504
+        );
+
+        this.rightTexture.needsUpdate = true;
     }
 }
