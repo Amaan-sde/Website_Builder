@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wallpaperManager } from './wallpaperManager';
 
 /**
  * DeveloperRoomEnvironment
@@ -37,64 +38,6 @@ function box(w, h, d, mat, rx = 0, ry = 0, rz = 0) {
     m.castShadow = true;
     m.receiveShadow = true;
     return m;
-}
-
-const textureLoader = new THREE.TextureLoader();
-
-function buildImagePoster(group, textureUrl, x, y, z, ry, pw = 0.72, ph = 1.28, accentLight = null) {
-    const pg = new THREE.Group();
-    pg.position.set(x, y, z);
-    pg.rotation.y = ry;
-
-    // Gallery-grade bevel frame in matte obsidian & anodized gunmetal
-    const frameMat = new THREE.MeshStandardMaterial({
-        color: 0x12131a,
-        metalness: 0.7,
-        roughness: 0.32
-    });
-    const outerFrame = new THREE.Mesh(
-        new THREE.BoxGeometry(pw + 0.048, ph + 0.048, 0.024),
-        frameMat
-    );
-    outerFrame.castShadow = false;
-    outerFrame.receiveShadow = true;
-    pg.add(outerFrame);
-
-    // Inner matting border
-    const borderMat = new THREE.MeshStandardMaterial({
-        color: 0x1e2029,
-        metalness: 0.5,
-        roughness: 0.45
-    });
-    const innerBorder = new THREE.Mesh(
-        new THREE.BoxGeometry(pw + 0.012, ph + 0.012, 0.026),
-        borderMat
-    );
-    pg.add(innerBorder);
-
-    // High-resolution poster graphic plane
-    const tex = textureLoader.load(textureUrl);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.generateMipmaps = true;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-
-    const posterMat = new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.38,
-        metalness: 0.04,
-        envMapIntensity: 0.4
-    });
-
-    const display = new THREE.Mesh(
-        new THREE.PlaneGeometry(pw, ph),
-        posterMat
-    );
-    display.position.z = 0.014;
-    display.receiveShadow = true;
-    pg.add(display);
-
-    group.add(pg);
-    return pg;
 }
 
 // ─── BOOKSHELF ────────────────────────────────────────────────────────────────
@@ -572,41 +515,13 @@ export function buildDeveloperRoom(group) {
     // ── WINDOW (right wall, -X) ───────────────────────────────────────────────
     buildWindow(group, -halfW + 0.04, FLOOR_Y + 1.9, 1.2, Math.PI / 2);
 
-    // ── MARVEL POSTERS (Real Pinterest Artwork Textures) ──────────────────────
-    // 1. Marvel Relics Shelf — Featured central showpiece on back wall
-    buildImagePoster(group, '/textures/posters/marvel_relics.jpg',
-        0, FLOOR_Y + 1.82, halfD - 0.02, Math.PI,
-        0.90, 1.60,
-        { color: 0x38bdf8, intensity: 0.32, dist: 2.5 }
-    );
-
-    // 2. Captain America ("I Can Do This All Day") — back wall left
-    buildImagePoster(group, '/textures/posters/captain_america.jpg',
-        -2.15, FLOOR_Y + 1.80, halfD - 0.02, Math.PI,
-        0.68, 1.21,
-        { color: 0x93c5fd, intensity: 0.22, dist: 2.0 }
-    );
-
-    // 3. Thor (Stormbreaker & Lightning) — back wall right
-    buildImagePoster(group, '/textures/posters/thor.jpg',
-        2.15, FLOOR_Y + 1.80, halfD - 0.02, Math.PI,
-        0.68, 1.21,
-        { color: 0x38bdf8, intensity: 0.25, dist: 2.0 }
-    );
-
-    // 4. The Amazing Spider-Man Comic Collage — left wall (+X) near bookshelf
-    buildImagePoster(group, '/textures/posters/spiderman.jpg',
-        halfW - 0.02, FLOOR_Y + 1.82, 0.8, -Math.PI / 2,
-        0.80, 1.42,
-        { color: 0xf87171, intensity: 0.25, dist: 2.2 }
-    );
-
-    // 5. Doctor Doom vs Iron Man — right wall (-X)
-    buildImagePoster(group, '/textures/posters/ironman_doom.jpg',
-        -halfW + 0.02, FLOOR_Y + 1.82, -1.2, Math.PI / 2,
-        0.80, 1.42,
-        { color: 0xfbbf24, intensity: 0.25, dist: 2.2 }
-    );
+    // ─── COMPLETE 360° PERSONAL WALLPAPER GALLERY (15 SUPPLIED + 5 PRESERVED) ───
+    // Centrally managed via WallpaperManager with categorized groupings across all 4 walls:
+    // Front Wall: Cricket Legends (Virat Kohli & AB de Villiers)
+    // Back Wall: Lionel Messi GOAT Suite & Marvel Heroes
+    // Left Wall: Harry Potter & Hogwarts Magical Study (beside Bookshelf)
+    // Right Wall: Pixar Cars & Disney Animation (beside City Window)
+    wallpaperManager.mountAllToGroup(group);
 
     // ── BOOKSHELF (left wall, +X) ─────────────────────────────────────────────
     buildBookshelf(group, halfW - 0.18, FLOOR_Y + 0.9, -1.8, -Math.PI / 2);
