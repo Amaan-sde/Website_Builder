@@ -31,37 +31,52 @@ export const WALL_DEFINITIONS = {
  */
 export const WALLPAPER_COLLECTION = [
     // ═══════════════════════════════════════════════════════════════════════════
-    // 1. FRONT WALL — CRICKET LEGENDS GALLERY (6 Wallpapers Grouped Together)
+    // 1. FRONT WALL — ICONIC HERO SERIES (Thor -> Messi -> Harry Potter -> Virat Kohli & ABD -> Captain America)
     // ═══════════════════════════════════════════════════════════════════════════
     {
-        id: 'virat_test',
-        title: 'Virat Kohli — The Test Master',
-        category: WALLPAPER_CATEGORIES.CRICKET.id,
-        file: 'virat_test.jpg',
-        url: '/textures/posters/virat_test.jpg',
+        id: 'thor',
+        title: 'Thor — Stormbreaker & Lightning',
+        category: WALLPAPER_CATEGORIES.MARVEL.id,
+        file: 'thor.jpg',
+        url: '/textures/posters/thor.jpg',
         wall: 'FRONT_WALL',
         aspectRatio: 576 / 1024,
         pw: 0.68,
         ph: 1.21,
-        pos: [-3.75, 0.88, -4.98],
+        pos: [-4.0, 0.90, -4.98],
         rotY: 0,
-        frameStyle: 'gallery_obsidian',
+        frameStyle: 'modern_minimal',
         order: 1
     },
     {
-        id: 'virat_collage',
-        title: 'Virat Kohli — Legacy Montage',
-        category: WALLPAPER_CATEGORIES.CRICKET.id,
-        file: 'virat_collage.jpg',
-        url: '/textures/posters/virat_collage.jpg',
+        id: 'messi_world_cup',
+        title: 'Lionel Messi — World Champion',
+        category: WALLPAPER_CATEGORIES.MESSI.id,
+        file: 'messi_world_cup.jpg',
+        url: '/textures/posters/messi_world_cup.jpg',
         wall: 'FRONT_WALL',
         aspectRatio: 576 / 1024,
-        pw: 0.68,
-        ph: 1.21,
-        pos: [-2.25, 0.88, -4.98],
+        pw: 0.72,
+        ph: 1.28,
+        pos: [-2.4, 0.92, -4.98],
         rotY: 0,
-        frameStyle: 'gallery_obsidian',
+        frameStyle: 'gold_leaf',
         order: 2
+    },
+    {
+        id: 'hp_sorting_hat',
+        title: 'Harry Potter — The Sorting Hat & Great Hall',
+        category: WALLPAPER_CATEGORIES.HARRY_POTTER.id,
+        file: 'hp_sorting_hat.jpg',
+        url: '/textures/posters/hp_sorting_hat.jpg',
+        wall: 'FRONT_WALL',
+        aspectRatio: 982 / 1024,
+        pw: 0.88,
+        ph: 0.92,
+        pos: [-0.8, 0.92, -4.98],
+        rotY: 0,
+        frameStyle: 'gold_leaf',
+        order: 3
     },
     {
         id: 'virat_trophy',
@@ -73,10 +88,10 @@ export const WALLPAPER_COLLECTION = [
         aspectRatio: 576 / 1024,
         pw: 0.68,
         ph: 1.21,
-        pos: [-0.75, 0.88, -4.98],
+        pos: [0.8, 0.92, -4.98],
         rotY: 0,
         frameStyle: 'gold_leaf',
-        order: 3
+        order: 4
     },
     {
         id: 'ab_rcb',
@@ -88,10 +103,44 @@ export const WALLPAPER_COLLECTION = [
         aspectRatio: 576 / 1024,
         pw: 0.68,
         ph: 1.21,
-        pos: [0.75, 0.88, -4.98],
+        pos: [2.4, 0.92, -4.98],
         rotY: 0,
         frameStyle: 'gold_leaf',
-        order: 4
+        order: 5
+    },
+    {
+        id: 'captain_america',
+        title: 'Captain America — I Can Do This All Day',
+        category: WALLPAPER_CATEGORIES.MARVEL.id,
+        file: 'captain_america.jpg',
+        url: '/textures/posters/captain_america.jpg',
+        wall: 'FRONT_WALL',
+        aspectRatio: 576 / 1024,
+        pw: 0.68,
+        ph: 1.21,
+        pos: [4.0, 0.90, -4.98],
+        rotY: 0,
+        frameStyle: 'modern_minimal',
+        order: 6
+    },
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // 2. BACK WALL — CRICKET LEGACY, MESSI MASTERPIECES & MARVEL RELICS
+    // ═══════════════════════════════════════════════════════════════════════════
+    {
+        id: 'ab_pink',
+        title: 'AB de Villiers — Pink Jersey #17',
+        category: WALLPAPER_CATEGORIES.CRICKET.id,
+        file: 'ab_pink.jpg',
+        url: '/textures/posters/ab_pink.jpg',
+        wall: 'BACK_WALL',
+        aspectRatio: 682 / 1024,
+        pw: 0.74,
+        ph: 1.12,
+        pos: [-3.6, 0.90, 4.98],
+        rotY: Math.PI,
+        frameStyle: 'gallery_obsidian',
+        order: 7
     },
     {
         id: 'ab_roar',
@@ -99,34 +148,15 @@ export const WALLPAPER_COLLECTION = [
         category: WALLPAPER_CATEGORIES.CRICKET.id,
         file: 'ab_roar.jpg',
         url: '/textures/posters/ab_roar.jpg',
-        wall: 'FRONT_WALL',
+        wall: 'BACK_WALL',
         aspectRatio: 576 / 1024,
         pw: 0.68,
         ph: 1.21,
-        pos: [2.25, 0.88, -4.98],
-        rotY: 0,
+        pos: [-2.2, 0.90, 4.98],
+        rotY: Math.PI,
         frameStyle: 'gallery_obsidian',
-        order: 5
+        order: 8
     },
-    {
-        id: 'ab_pink',
-        title: 'AB de Villiers — Pink Jersey #17',
-        category: WALLPAPER_CATEGORIES.CRICKET.id,
-        file: 'ab_pink.jpg',
-        url: '/textures/posters/ab_pink.jpg',
-        wall: 'FRONT_WALL',
-        aspectRatio: 682 / 1024,
-        pw: 0.76,
-        ph: 1.14,
-        pos: [3.75, 0.88, -4.98],
-        rotY: 0,
-        frameStyle: 'gallery_obsidian',
-        order: 6
-    },
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // 2. BACK WALL — LIONEL MESSI GOAT SUITE & MARVEL HEROES
-    // ═══════════════════════════════════════════════════════════════════════════
     {
         id: 'messi_shirt_lift',
         title: 'Lionel Messi — Bernabéu #10 Silence',
@@ -137,25 +167,10 @@ export const WALLPAPER_COLLECTION = [
         aspectRatio: 576 / 1024,
         pw: 0.68,
         ph: 1.21,
-        pos: [-1.85, 0.90, 4.98],
+        pos: [-0.8, 0.90, 4.98],
         rotY: Math.PI,
         frameStyle: 'gallery_obsidian',
-        order: 7
-    },
-    {
-        id: 'messi_world_cup',
-        title: 'Lionel Messi — World Champion',
-        category: WALLPAPER_CATEGORIES.MESSI.id,
-        file: 'messi_world_cup.jpg',
-        url: '/textures/posters/messi_world_cup.jpg',
-        wall: 'BACK_WALL',
-        aspectRatio: 576 / 1024,
-        pw: 0.74,
-        ph: 1.32,
-        pos: [0.0, 0.92, 4.98],
-        rotY: Math.PI,
-        frameStyle: 'gold_leaf',
-        order: 8
+        order: 9
     },
     {
         id: 'messi_celebration',
@@ -167,41 +182,40 @@ export const WALLPAPER_COLLECTION = [
         aspectRatio: 576 / 1024,
         pw: 0.68,
         ph: 1.21,
-        pos: [1.85, 0.90, 4.98],
+        pos: [0.8, 0.90, 4.98],
         rotY: Math.PI,
         frameStyle: 'gallery_obsidian',
-        order: 9
-    },
-    // Preserved Marvel Back Wall Posters
-    {
-        id: 'captain_america',
-        title: 'Captain America — I Can Do This All Day',
-        category: WALLPAPER_CATEGORIES.MARVEL.id,
-        file: 'captain_america.jpg',
-        url: '/textures/posters/captain_america.jpg',
-        wall: 'BACK_WALL',
-        aspectRatio: 576 / 1024,
-        pw: 0.64,
-        ph: 1.14,
-        pos: [-3.75, 0.90, 4.98],
-        rotY: Math.PI,
-        frameStyle: 'modern_minimal',
-        order: 16
+        order: 10
     },
     {
-        id: 'thor',
-        title: 'Thor — Stormbreaker & Lightning',
-        category: WALLPAPER_CATEGORIES.MARVEL.id,
-        file: 'thor.jpg',
-        url: '/textures/posters/thor.jpg',
+        id: 'virat_collage',
+        title: 'Virat Kohli — Legacy Montage',
+        category: WALLPAPER_CATEGORIES.CRICKET.id,
+        file: 'virat_collage.jpg',
+        url: '/textures/posters/virat_collage.jpg',
         wall: 'BACK_WALL',
         aspectRatio: 576 / 1024,
-        pw: 0.64,
-        ph: 1.14,
-        pos: [3.75, 0.90, 4.98],
+        pw: 0.68,
+        ph: 1.21,
+        pos: [2.2, 0.90, 4.98],
         rotY: Math.PI,
-        frameStyle: 'modern_minimal',
-        order: 17
+        frameStyle: 'gallery_obsidian',
+        order: 11
+    },
+    {
+        id: 'virat_test',
+        title: 'Virat Kohli — The Test Master',
+        category: WALLPAPER_CATEGORIES.CRICKET.id,
+        file: 'virat_test.jpg',
+        url: '/textures/posters/virat_test.jpg',
+        wall: 'BACK_WALL',
+        aspectRatio: 576 / 1024,
+        pw: 0.68,
+        ph: 1.21,
+        pos: [3.6, 0.90, 4.98],
+        rotY: Math.PI,
+        frameStyle: 'gallery_obsidian',
+        order: 12
     },
     {
         id: 'marvel_relics',
@@ -211,32 +225,17 @@ export const WALLPAPER_COLLECTION = [
         url: '/textures/posters/marvel_relics.jpg',
         wall: 'BACK_WALL',
         aspectRatio: 576 / 1024,
-        pw: 0.82,
-        ph: 1.45,
+        pw: 0.88,
+        ph: 1.50,
         pos: [0.0, 2.38, 4.98],
         rotY: Math.PI,
         frameStyle: 'modern_minimal',
-        order: 18
+        order: 13
     },
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // 3. LEFT WALL — HARRY POTTER & WIZARDING WORLD (Beside Bookshelf)
+    // 3. LEFT WALL — HARRY POTTER & SPIDER-MAN (Beside Bookshelf)
     // ═══════════════════════════════════════════════════════════════════════════
-    {
-        id: 'hp_sorting_hat',
-        title: 'The Sorting Hat & Floating Candles',
-        category: WALLPAPER_CATEGORIES.HARRY_POTTER.id,
-        file: 'hp_sorting_hat.jpg',
-        url: '/textures/posters/hp_sorting_hat.jpg',
-        wall: 'LEFT_WALL',
-        aspectRatio: 982 / 1024,
-        pw: 0.96,
-        ph: 1.00,
-        pos: [5.48, 0.92, -0.2],
-        rotY: -Math.PI / 2,
-        frameStyle: 'gold_leaf',
-        order: 10
-    },
     {
         id: 'hp_buckbeak',
         title: 'Buckbeak Flight — Once You Have Tasted Flight',
@@ -247,10 +246,10 @@ export const WALLPAPER_COLLECTION = [
         aspectRatio: 822 / 1024,
         pw: 0.82,
         ph: 1.02,
-        pos: [5.48, 0.92, 1.45],
+        pos: [5.48, 0.92, 0.2],
         rotY: -Math.PI / 2,
         frameStyle: 'gold_leaf',
-        order: 11
+        order: 14
     },
     {
         id: 'hp_golden_trio',
@@ -262,12 +261,11 @@ export const WALLPAPER_COLLECTION = [
         aspectRatio: 576 / 1024,
         pw: 0.68,
         ph: 1.21,
-        pos: [5.48, 0.92, 2.95],
+        pos: [5.48, 0.92, 1.8],
         rotY: -Math.PI / 2,
         frameStyle: 'gold_leaf',
-        order: 12
+        order: 15
     },
-    // Preserved Spider-Man Artwork on Left Wall
     {
         id: 'spiderman',
         title: 'The Amazing Spider-Man Comic Collage',
@@ -278,10 +276,10 @@ export const WALLPAPER_COLLECTION = [
         aspectRatio: 576 / 1024,
         pw: 0.72,
         ph: 1.28,
-        pos: [5.48, 0.92, -3.4],
+        pos: [5.48, 0.92, -3.2],
         rotY: -Math.PI / 2,
         frameStyle: 'modern_minimal',
-        order: 19
+        order: 16
     },
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -300,7 +298,7 @@ export const WALLPAPER_COLLECTION = [
         pos: [-5.48, 0.90, -0.4],
         rotY: Math.PI / 2,
         frameStyle: 'neon_racing',
-        order: 13
+        order: 17
     },
     {
         id: 'cars_sally',
@@ -315,7 +313,7 @@ export const WALLPAPER_COLLECTION = [
         pos: [-5.48, 0.90, -2.1],
         rotY: Math.PI / 2,
         frameStyle: 'neon_racing',
-        order: 14
+        order: 18
     },
     {
         id: 'zootopia_duo',
@@ -330,9 +328,8 @@ export const WALLPAPER_COLLECTION = [
         pos: [-5.48, 0.90, -3.7],
         rotY: Math.PI / 2,
         frameStyle: 'gallery_obsidian',
-        order: 15
+        order: 19
     },
-    // Preserved Doctor Doom vs Iron Man on Right Wall
     {
         id: 'ironman_doom',
         title: 'Doctor Doom vs Iron Man',

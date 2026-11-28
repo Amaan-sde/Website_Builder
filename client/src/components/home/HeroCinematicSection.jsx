@@ -26,8 +26,8 @@ const CHAPTERS = [
 
 const ORBIT_PRESETS = [
     { label: 'Workstation', pos: [1.99, 0.50, 0.30], target: [-0.24, -0.08, 0.02] },
-    { label: 'Cricket Wall', pos: [0.0, 0.58, 2.30], target: [0.0, 0.58, -4.98] },
-    { label: 'Messi Wall', pos: [0.0, 0.58, -2.30], target: [0.0, 0.58, 4.98] },
+    { label: 'Front Wall', pos: [0.0, 0.58, 2.30], target: [0.0, 0.58, -4.98] },
+    { label: 'Back Wall', pos: [0.0, 0.58, -2.30], target: [0.0, 0.58, 4.98] },
     { label: 'Harry Potter', pos: [-2.30, 0.55, 1.2], target: [5.48, 0.55, 1.2] },
     { label: 'Cars & Disney', pos: [2.30, 0.55, -1.8], target: [-5.48, 0.55, -1.8] }
 ];
