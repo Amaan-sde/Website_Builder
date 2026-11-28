@@ -148,7 +148,7 @@ export class CharacterStudioScene {
         this.group.add(this.screenLight);
 
         // Soft ambient hemisphere lighting to lift deep shadows naturally across room and avatar
-        const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.58);
+        const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e283c, 0.70);
         this.scene.add(hemi);
     }
 

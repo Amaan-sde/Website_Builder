@@ -354,39 +354,39 @@ export const WALLPAPER_COLLECTION = [
 class SharedFrameMaterials {
     constructor() {
         this.obsidianFrame = new THREE.MeshStandardMaterial({
-            color: 0x11131a,
-            metalness: 0.75,
-            roughness: 0.32
+            color: 0x161a24,
+            metalness: 0.88,
+            roughness: 0.22
         });
 
         this.goldLeafFrame = new THREE.MeshStandardMaterial({
-            color: 0x241d13,
-            metalness: 0.85,
-            roughness: 0.28
+            color: 0xcca43b,
+            metalness: 0.92,
+            roughness: 0.24
         });
 
         this.racingFrame = new THREE.MeshStandardMaterial({
-            color: 0x14141d,
-            metalness: 0.8,
-            roughness: 0.25
+            color: 0x1a1d28,
+            metalness: 0.85,
+            roughness: 0.20
         });
 
         this.minimalFrame = new THREE.MeshStandardMaterial({
-            color: 0x151722,
-            metalness: 0.65,
-            roughness: 0.4
+            color: 0x252b3d,
+            metalness: 0.80,
+            roughness: 0.28
         });
 
         this.innerBorder = new THREE.MeshStandardMaterial({
-            color: 0x1e202c,
-            metalness: 0.45,
-            roughness: 0.5
+            color: 0x141722,
+            metalness: 0.35,
+            roughness: 0.55
         });
 
         this.innerGoldBorder = new THREE.MeshStandardMaterial({
-            color: 0x3d301b,
-            metalness: 0.7,
-            roughness: 0.35
+            color: 0x8a6e30,
+            metalness: 0.85,
+            roughness: 0.32
         });
     }
 
@@ -534,13 +534,16 @@ export class WallpaperManager {
         innerBorder.receiveShadow = true;
         pg.add(innerBorder);
 
-        // 3. High-resolution poster graphic plane
+        // 3. High-resolution poster graphic plane (with subtle emissive boost for museum-grade backlit vibrancy)
         const tex = this.loadTexture(wp.url);
         const posterMat = new THREE.MeshStandardMaterial({
             map: tex,
-            roughness: 0.38,
+            emissive: 0xffffff,
+            emissiveMap: tex,
+            emissiveIntensity: 0.28,
+            roughness: 0.30,
             metalness: 0.04,
-            envMapIntensity: 0.5
+            envMapIntensity: 0.65
         });
 
         const display = new THREE.Mesh(

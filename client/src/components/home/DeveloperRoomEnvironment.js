@@ -40,60 +40,251 @@ function box(w, h, d, mat, rx = 0, ry = 0, rz = 0) {
     return m;
 }
 
-// ─── BOOKSHELF ────────────────────────────────────────────────────────────────
+// ─── BOOKSHELF (PREMIUM ARCHITECTURAL DEVELOPER LIBRARY) ──────────────────────
 function buildBookshelf(group, x, y, z, ry) {
     const sg = new THREE.Group();
     sg.position.set(x, y, z);
     sg.rotation.y = ry;
 
-    const woodM   = woodMat(0x3b2a1a);
-    const shelfW  = 1.0;
-    const shelfD  = 0.26;
-    const shelfH  = 0.018;
-    const nShelves = 4;
-    const shelfSpacing = 0.46;
-
-    // Side panels
-    [-shelfW / 2, shelfW / 2].forEach(sx => {
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.022, nShelves * shelfSpacing + 0.08, shelfD), woodM);
-        panel.position.set(sx, (nShelves * shelfSpacing) / 2, 0);
-        panel.castShadow = true; panel.receiveShadow = true;
-        sg.add(panel);
+    // Materials
+    const woodM = new THREE.MeshStandardMaterial({
+        color: 0x362517, // Rich American Walnut
+        roughness: 0.65,
+        metalness: 0.05
+    });
+    const backPanelMat = new THREE.MeshStandardMaterial({
+        color: 0x161a26, // Deep architectural graphite
+        roughness: 0.85,
+        metalness: 0.08
+    });
+    const pageMat = new THREE.MeshStandardMaterial({
+        color: 0xf5eedb, // Archival warm ivory paper edges
+        roughness: 0.92,
+        metalness: 0.0
+    });
+    const goldAccentMat = new THREE.MeshStandardMaterial({
+        color: 0xcca43b, // Gold foil spine embossing
+        roughness: 0.28,
+        metalness: 0.90
+    });
+    const silverAccentMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8, // Silver foil spine embossing
+        roughness: 0.25,
+        metalness: 0.85
     });
 
-    // Back panel
-    const back = new THREE.Mesh(new THREE.BoxGeometry(shelfW, nShelves * shelfSpacing + 0.08, 0.012), matteBlack(0x121218, 0.9));
-    back.position.set(0, (nShelves * shelfSpacing) / 2, -shelfD / 2 + 0.006);
+    const shelfW = 1.12;
+    const shelfD = 0.28;
+    const shelfH = 0.024;
+    const nShelves = 4;
+    const shelfSpacing = 0.48;
+    const totalH = nShelves * shelfSpacing + 0.12;
+
+    // Outer frame — side panels
+    [-shelfW / 2, shelfW / 2].forEach(sx => {
+        const sidePanel = new THREE.Mesh(
+            new THREE.BoxGeometry(0.026, totalH, shelfD),
+            woodM
+        );
+        sidePanel.position.set(sx, totalH / 2, 0);
+        sidePanel.castShadow = true;
+        sidePanel.receiveShadow = true;
+        sg.add(sidePanel);
+    });
+
+    // Top crown board & bottom base board
+    [0.012, totalH - 0.012].forEach(by => {
+        const board = new THREE.Mesh(
+            new THREE.BoxGeometry(shelfW + 0.026, 0.026, shelfD + 0.01),
+            woodM
+        );
+        board.position.set(0, by, 0);
+        board.castShadow = true;
+        board.receiveShadow = true;
+        sg.add(board);
+    });
+
+    // Back architectural backing panel
+    const back = new THREE.Mesh(
+        new THREE.BoxGeometry(shelfW, totalH, 0.014),
+        backPanelMat
+    );
+    back.position.set(0, totalH / 2, -shelfD / 2 + 0.007);
     back.receiveShadow = true;
     sg.add(back);
 
-    // Shelves + books
-    const bookColors = [0x1e3a5f, 0x4a1942, 0x1a3d2b, 0xb8431a, 0x2d2d6b, 0x5c1a1a, 0x1e4a3f, 0x8b6914];
-    const bookTitles = ['JS', 'PY', 'AI', 'ML', 'TS', 'GO', 'DB', 'OS'];
+    // Book color palettes
+    const paletteTech = [0x1e3a5f, 0x0f2942, 0x1e293b, 0x164e63, 0x0c4a6e, 0x312e81]; // Navy / Slate
+    const paletteLeather = [0x451a1a, 0x1c3829, 0x3b2a1a, 0x4c1d38, 0x1e3a4c]; // Rich leather burgundy / emerald
+    const paletteModern = [0x1e293b, 0x0f172a, 0x27272a, 0x3f3f46, 0x1e3a8a];
 
+    // Helper: Create an individual realistic hardcover book
+    function createDetailedBook(w, h, d, coverColor, isGold = true, tiltZ = 0) {
+        const bg = new THREE.Group();
+        const coverM = new THREE.MeshStandardMaterial({
+            color: coverColor,
+            roughness: 0.62,
+            metalness: 0.06
+        });
+
+        // 1. Outer Cover Wrap (slightly larger than pages)
+        const cover = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), coverM);
+        cover.castShadow = true;
+        cover.receiveShadow = true;
+        bg.add(cover);
+
+        // 2. Realistic Page Block (inset slightly on front and sides)
+        const pages = new THREE.Mesh(
+            new THREE.BoxGeometry(w - 0.006, h - 0.012, d - 0.014),
+            pageMat
+        );
+        pages.position.set(0, 0, 0.006);
+        bg.add(pages);
+
+        // 3. Gold/Silver spine embossing line
+        const foilMat = isGold ? goldAccentMat : silverAccentMat;
+        const spineLine = new THREE.Mesh(
+            new THREE.BoxGeometry(w * 0.7, 0.008, 0.003),
+            foilMat
+        );
+        spineLine.position.set(0, h * 0.28, d / 2 + 0.001);
+        bg.add(spineLine);
+
+        const spineLine2 = new THREE.Mesh(
+            new THREE.BoxGeometry(w * 0.5, 0.006, 0.003),
+            foilMat
+        );
+        spineLine2.position.set(0, -h * 0.28, d / 2 + 0.001);
+        bg.add(spineLine2);
+
+        if (tiltZ !== 0) {
+            bg.rotation.z = tiltZ;
+        }
+        return bg;
+    }
+
+    // Iterate 4 shelves
     for (let s = 0; s < nShelves; s++) {
-        const sy = s * shelfSpacing + shelfH / 2;
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(shelfW, shelfH, shelfD), woodM);
+        const sy = s * shelfSpacing + 0.06;
+
+        // Shelf plank
+        const shelf = new THREE.Mesh(
+            new THREE.BoxGeometry(shelfW, shelfH, shelfD),
+            woodM
+        );
         shelf.position.set(0, sy, 0);
-        shelf.castShadow = true; shelf.receiveShadow = true;
+        shelf.castShadow = true;
+        shelf.receiveShadow = true;
         sg.add(shelf);
 
-        // Books on this shelf
-        const nBooks = 7 + Math.floor(Math.random() * 3);
-        let bx = -shelfW / 2 + 0.04;
-        for (let b = 0; b < nBooks && bx < shelfW / 2 - 0.04; b++) {
-            const bw = 0.055 + Math.random() * 0.03;
-            const bh = 0.26 + Math.random() * 0.08;
-            const bMat = new THREE.MeshStandardMaterial({
-                color: bookColors[(s * nBooks + b) % bookColors.length],
-                roughness: 0.72,
-                metalness: 0.0
+        // Integrated warm LED under-shelf glow strip (architectural accent)
+        const ledStrip = new THREE.Mesh(
+            new THREE.BoxGeometry(shelfW - 0.04, 0.008, 0.016),
+            new THREE.MeshBasicMaterial({
+                color: 0xffe4b5, // Warm ambient golden glow
+                transparent: true,
+                opacity: 0.80
+            })
+        );
+        ledStrip.position.set(0, sy - shelfH / 2 - 0.004, -shelfD / 2 + 0.03);
+        sg.add(ledStrip);
+
+        const curShelfY = sy + shelfH / 2;
+
+        if (s === 0) {
+            // ── Shelf 1 (Bottom): Heavy technical folios & software architecture binders
+            let bx = -shelfW / 2 + 0.08;
+            for (let b = 0; b < 10 && bx < shelfW / 2 - 0.12; b++) {
+                const bw = 0.045 + Math.random() * 0.025;
+                const bh = 0.32 + (b % 3) * 0.025;
+                const bd = shelfD - 0.04;
+                const book = createDetailedBook(bw, bh, bd, paletteModern[b % paletteModern.length], b % 2 === 0);
+                book.position.set(bx + bw / 2, curShelfY + bh / 2, 0);
+                sg.add(book);
+                bx += bw + 0.004;
+            }
+        } else if (s === 1) {
+            // ── Shelf 2: Leather-bound collector volumes + Brass Bookend
+            let bx = -shelfW / 2 + 0.08;
+            // 7 standing collector volumes
+            for (let b = 0; b < 7; b++) {
+                const bw = 0.048 + (b % 2) * 0.015;
+                const bh = 0.28 + (b % 3) * 0.02;
+                const bd = shelfD - 0.05;
+                const book = createDetailedBook(bw, bh, bd, paletteLeather[b % paletteLeather.length], true);
+                book.position.set(bx + bw / 2, curShelfY + bh / 2, 0);
+                sg.add(book);
+                bx += bw + 0.004;
+            }
+
+            // Sleek brass geometric pyramid bookend
+            const bookendMat = new THREE.MeshStandardMaterial({
+                color: 0xcca43b,
+                metalness: 0.95,
+                roughness: 0.18
             });
-            const book = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, shelfD - 0.04), bMat);
-            book.position.set(bx + bw / 2, sy + shelfH / 2 + bh / 2, 0);
-            book.castShadow = true;
-            sg.add(book);
-            bx += bw + 0.005;
+            const bookend = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.12, 4), bookendMat);
+            bookend.position.set(bx + 0.06, curShelfY + 0.06, 0);
+            bookend.rotation.y = Math.PI / 4;
+            bookend.castShadow = true;
+            sg.add(bookend);
+
+            // Horizontal stack of 3 design books on the right
+            const stackX = shelfW / 2 - 0.22;
+            const stackColors = [0x0f172a, 0x1e3a5f, 0x334155];
+            for (let k = 0; k < 3; k++) {
+                const hBook = createDetailedBook(0.24, 0.04, 0.20, stackColors[k], true);
+                hBook.rotation.z = Math.PI / 2;
+                hBook.position.set(stackX, curShelfY + 0.02 + k * 0.042, 0);
+                sg.add(hBook);
+            }
+
+            // Miniature ceramic potted succulent on top of horizontal stack
+            const potMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+            const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.025, 0.06, 16), potMat);
+            pot.position.set(stackX, curShelfY + 0.02 + 3 * 0.042 + 0.03, 0);
+            pot.castShadow = true;
+            sg.add(pot);
+
+            const plantMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.65 });
+            const plantTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.028), plantMat);
+            plantTop.position.set(stackX, curShelfY + 0.02 + 3 * 0.042 + 0.07, 0);
+            sg.add(plantTop);
+
+        } else if (s === 2) {
+            // ── Shelf 3: Tech Engineering & AI (With natural leaning books)
+            let bx = -shelfW / 2 + 0.08;
+            for (let b = 0; b < 8; b++) {
+                const bw = 0.042 + Math.random() * 0.02;
+                const bh = 0.26 + Math.random() * 0.05;
+                const bd = shelfD - 0.04;
+                const book = createDetailedBook(bw, bh, bd, paletteTech[b % paletteTech.length], b % 2 === 0);
+                book.position.set(bx + bw / 2, curShelfY + bh / 2, 0);
+                sg.add(book);
+                bx += bw + 0.004;
+            }
+
+            // 2 Natural leaning books resting against the standing group
+            const leanBook1 = createDetailedBook(0.048, 0.29, shelfD - 0.04, 0x1e40af, true, 0.24);
+            leanBook1.position.set(bx + 0.06, curShelfY + 0.13, 0);
+            sg.add(leanBook1);
+
+            const leanBook2 = createDetailedBook(0.042, 0.27, shelfD - 0.04, 0x0f766e, false, 0.26);
+            leanBook2.position.set(bx + 0.11, curShelfY + 0.12, 0);
+            sg.add(leanBook2);
+
+        } else {
+            // ── Shelf 4 (Top): Curated AI & Future Tech collection
+            let bx = -shelfW / 2 + 0.10;
+            for (let b = 0; b < 11 && bx < shelfW / 2 - 0.10; b++) {
+                const bw = 0.038 + (b % 3) * 0.015;
+                const bh = 0.23 + (b % 4) * 0.025;
+                const bd = shelfD - 0.05;
+                const book = createDetailedBook(bw, bh, bd, paletteModern[b % paletteModern.length], true);
+                book.position.set(bx + bw / 2, curShelfY + bh / 2, 0);
+                sg.add(book);
+                bx += bw + 0.005;
+            }
         }
     }
 
@@ -183,122 +374,91 @@ function buildDeskLamp(group, x, y, z) {
     return lg;
 }
 
-// ─── WINDOW WITH CITY NIGHT VIEW ─────────────────────────────────────────────
+// ─── WINDOW WITH PHOTOREALISTIC DEEP SPACE VISTA ─────────────────────────────
 function buildWindow(group, x, y, z, ry) {
     const wg = new THREE.Group();
     wg.position.set(x, y, z);
     wg.rotation.y = ry;
 
     const frameW = 2.1, frameH = 1.4;
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x0e1118, metalness: 0.65, roughness: 0.3 });
+    const frameMat = new THREE.MeshStandardMaterial({
+        color: 0x141824, // Sleek observatory dark titanium
+        metalness: 0.85,
+        roughness: 0.22
+    });
 
     // Outer frame
     const outerFrame = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.1, frameH + 0.1, 0.06), frameMat);
     outerFrame.castShadow = false;
     wg.add(outerFrame);
 
-    // Window pane — city night view canvas
-    const canvas = document.createElement('canvas');
-    canvas.width  = 512;
-    canvas.height = 320;
-    const ctx = canvas.getContext('2d');
+    // 1. High-resolution photorealistic Deep Space Vista (JWST/Hubble cosmos)
+    const spaceTex = new THREE.TextureLoader().load('/textures/space_window.jpg');
+    spaceTex.colorSpace = THREE.SRGBColorSpace;
+    spaceTex.generateMipmaps = true;
+    spaceTex.minFilter = THREE.LinearMipmapLinearFilter;
 
-    // Deep night sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, 320);
-    sky.addColorStop(0.0,  '#010715');
-    sky.addColorStop(0.55, '#03112b');
-    sky.addColorStop(1.0,  '#06183d');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 512, 320);
-
-    // Moon
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = '#fffadc';
-    ctx.beginPath(); ctx.arc(430, 55, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = '#fffadc';
-    ctx.beginPath(); ctx.arc(430, 55, 36, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-
-    // Stars
-    for (let i = 0; i < 120; i++) {
-        const alpha = Math.random() * 0.65 + 0.15;
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(Math.random() * 512, Math.random() * 160, Math.random() * 1.3 + 0.2, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1.0;
-
-    // City skyline silhouette
-    ctx.fillStyle = '#05080f';
-    ctx.beginPath();
-    ctx.moveTo(0, 320);
-    const buildings = [
-        [0, 250], [30, 200], [55, 220], [80, 170], [100, 190],
-        [120, 148], [135, 165], [150, 142], [170, 158], [185, 130],
-        [200, 150], [220, 125], [240, 142], [255, 118], [268, 138],
-        [280, 112], [295, 132], [310, 108], [325, 128], [338, 100],
-        [350, 120], [365, 95],  [380, 115], [394, 92],  [406, 110],
-        [418, 90],  [430, 108], [445, 85],  [460, 102], [475, 80],
-        [490, 100], [510, 90],  [512, 320]
-    ];
-    buildings.forEach(([bx, by]) => ctx.lineTo(bx, by));
-    ctx.closePath();
-    ctx.fill();
-
-    // City window lights (yellow / white / cyan dots)
-    const lightColors = ['#ffe066', '#fffde0', '#00f7ff', '#ff9900', '#66ffcc'];
-    for (let i = 0; i < 280; i++) {
-        const bx = Math.random() * 512;
-        const by = 90 + Math.random() * 170;
-        const alpha = Math.random() * 0.65 + 0.25;
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = lightColors[Math.floor(Math.random() * lightColors.length)];
-        ctx.fillRect(bx, by, Math.random() * 3 + 1, Math.random() * 3 + 1);
-    }
-    ctx.globalAlpha = 1.0;
-
-    // Ground-level street lights (orange glow)
-    const groundGrad = ctx.createLinearGradient(0, 240, 0, 320);
-    groundGrad.addColorStop(0, 'rgba(255, 140, 0, 0.0)');
-    groundGrad.addColorStop(1, 'rgba(255, 110, 0, 0.18)');
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(0, 240, 512, 80);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-
-    const pane = new THREE.Mesh(
-        new THREE.PlaneGeometry(frameW - 0.06, frameH - 0.06),
-        new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+    const spacePane = new THREE.Mesh(
+        new THREE.PlaneGeometry(frameW - 0.04, frameH - 0.04),
+        new THREE.MeshBasicMaterial({
+            map: spaceTex,
+            toneMapped: false
+        })
     );
-    pane.position.z = 0.032;
-    wg.add(pane);
+    spacePane.position.z = 0.024;
+    wg.add(spacePane);
 
-    // Window cross-bar
+    // 2. Physical glass overlay catching subtle room specular highlights & depth
+    const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        transmission: 0.94,
+        opacity: 0.16,
+        transparent: true,
+        roughness: 0.05,
+        metalness: 0.10,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08
+    });
+    const glassPane = new THREE.Mesh(
+        new THREE.PlaneGeometry(frameW - 0.04, frameH - 0.04),
+        glassMat
+    );
+    glassPane.position.z = 0.034;
+    wg.add(glassPane);
+
+    // 3. Slender architectural observatory mullions
     [true, false].forEach(isH => {
         const bar = new THREE.Mesh(
-            new THREE.BoxGeometry(isH ? frameW - 0.06 : 0.025, isH ? 0.025 : frameH - 0.06, 0.038),
+            new THREE.BoxGeometry(isH ? frameW - 0.04 : 0.016, isH ? 0.016 : frameH - 0.04, 0.032),
             frameMat
         );
-        bar.position.z = 0.028;
+        bar.position.z = 0.036;
         wg.add(bar);
     });
 
-    // Curtains
+    // 4. Subtle ambient cosmic cyan glow strip on window sill
+    const cosmicGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(frameW - 0.04, 0.008, 0.02),
+        new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.65
+        })
+    );
+    cosmicGlow.position.set(0, -frameH / 2 + 0.015, 0.038);
+    wg.add(cosmicGlow);
+
+    // 5. Sleek modern deep indigo studio curtains
     const curtainMat = new THREE.MeshStandardMaterial({
-        color: 0x1a1a2e,
-        roughness: 0.88,
-        metalness: 0.0,
+        color: 0x141829,
+        roughness: 0.85,
+        metalness: 0.05,
         side: THREE.DoubleSide
     });
-    [-1.18, 1.18].forEach((cx, idx) => {
-        const curtain = new THREE.Mesh(new THREE.PlaneGeometry(0.32, frameH + 0.1), curtainMat);
+    [-1.16, 1.16].forEach((cx, idx) => {
+        const curtain = new THREE.Mesh(new THREE.PlaneGeometry(0.30, frameH + 0.1), curtainMat);
         curtain.position.set(cx, 0, 0.038);
-        curtain.rotation.y = idx === 0 ? 0.18 : -0.18;
+        curtain.rotation.y = idx === 0 ? 0.16 : -0.16;
         wg.add(curtain);
     });
 
@@ -417,12 +577,51 @@ export function buildDeveloperRoom(group) {
         metalness: 0.02
     });
 
-    // Wall material — dark charcoal
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x0e1018, roughness: 0.9, metalness: 0.0 });
-    const wallAccentMat = new THREE.MeshStandardMaterial({ color: 0x1a2035, roughness: 0.85, metalness: 0.05 });
+    // ── ARCHITECTURAL STUDIO WALL MATERIAL (HIGH CONTRAST FOR POSTERS) ────────
+    // Create rich architectural slate canvas with subtle vertical acoustic fluting & fine micro-grain
+    const wallCanvas = document.createElement('canvas');
+    wallCanvas.width = 512;
+    wallCanvas.height = 512;
+    const wCtx = wallCanvas.getContext('2d');
+
+    // Base architectural studio slate with subtle deep sapphire warmth
+    wCtx.fillStyle = '#222738';
+    wCtx.fillRect(0, 0, 512, 512);
+
+    // Subtle architectural vertical slat lines
+    for (let x = 0; x < 512; x += 32) {
+        // Slat shadow line
+        wCtx.fillStyle = 'rgba(8, 12, 20, 0.50)';
+        wCtx.fillRect(x, 0, 2, 512);
+        // Slat subtle highlight
+        wCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        wCtx.fillRect(x + 2, 0, 1, 512);
+    }
+    // Fine architectural plaster/micro-texture
+    for (let i = 0; i < 2800; i++) {
+        wCtx.fillStyle = Math.random() > 0.5 ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.035)';
+        wCtx.fillRect(Math.random() * 512, Math.random() * 512, 1.5, 1.5);
+    }
+    const wallTex = new THREE.CanvasTexture(wallCanvas);
+    wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+    wallTex.repeat.set(6, 3);
+    wallTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Modern studio wall material — gives high-contrast gallery separation for all poster frames
+    const wallMat = new THREE.MeshStandardMaterial({
+        color: 0x242a3c,
+        map: wallTex,
+        roughness: 0.76,
+        metalness: 0.08
+    });
+    const wallAccentMat = new THREE.MeshStandardMaterial({
+        color: 0x2b334a,
+        roughness: 0.70,
+        metalness: 0.12
+    });
 
     // Ceiling — matte dark
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x0a0b10, roughness: 0.95, metalness: 0.0 });
+    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x0c0e15, roughness: 0.95, metalness: 0.0 });
 
     // ── FLOOR ─────────────────────────────────────────────────────────────────
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), floorMat);
@@ -479,7 +678,7 @@ export function buildDeveloperRoom(group) {
 
     // ── WALL ACCENT TRIM (skirting board + dado rail) ─────────────────────────
     const skirtH = 0.09;
-    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x1c2238, metalness: 0.55, roughness: 0.4 });
+    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x161a26, metalness: 0.80, roughness: 0.28 });
 
     // Skirting boards along all 4 walls
     [
@@ -501,7 +700,7 @@ export function buildDeveloperRoom(group) {
 
     // Dado rail
     const dadoH = 0.9;
-    const dadoMat = new THREE.MeshStandardMaterial({ color: 0x232840, metalness: 0.5, roughness: 0.45 });
+    const dadoMat = new THREE.MeshStandardMaterial({ color: 0x2a3248, metalness: 0.75, roughness: 0.32 });
     [
         { w: ROOM_W, z: halfD - 0.005, ry: 0 },
         { w: ROOM_W, z: -halfD + 0.005, ry: Math.PI }
