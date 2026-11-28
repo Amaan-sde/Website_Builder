@@ -1,59 +1,26 @@
 import * as THREE from 'three';
 import { buildMacBookPro } from './MacBookProModel';
+import { buildDeveloperRoom } from './DeveloperRoomEnvironment';
 
 /**
  * WorkstationProps
- * 360-degree unobstructed AAA futuristic technology studio:
- * - Open radial studio plinth & perimeter steel/glass columns (r = 7.2m outside max orbit)
- * - Matte-walnut & anodized slate executive desk (2.25m × 0.95m at y = -0.20m)
- * - Contoured slim-profile ergonomic studio chair (sculpted so character silhouette is visible 360°)
- * - Space Black Apple MacBook Pro 16" centered directly in front of character
- * - Curved Studio Telemetry & AI Code Displays positioned cleanly without blocking establishing shots
+ * Premium Personal Developer Room:
+ * - Full enclosed room with walls, ceiling, wood floor, city-view window
+ * - Marvel/Avengers posters, bookshelf, plants, RGB LED strips
+ * - Matte-walnut executive desk, Space Black MacBook Pro, dual wing monitors
+ * - Ergonomic gaming chair, desk lamp, headphones, coffee mug, clock
+ * - 360-degree explorable personal room environment
  */
 export function buildWorkstationEnvironment(group, screenTextures) {
     const FLOOR_Y = -0.92;
     const DESK_TOP_Y = -0.20;
 
     // -------------------------------------------------------------
-    // 1. Open 360° Studio Plinth Floor
+    // 1. Premium Developer Room (replaces open hall / columns / grid)
     // -------------------------------------------------------------
-    const floor = new THREE.Mesh(
-        new THREE.CircleGeometry(14, 64),
-        new THREE.MeshPhysicalMaterial({
-            color: 0x070812,
-            roughness: 0.28,
-            metalness: 0.55,
-            clearcoat: 0.65,
-            clearcoatRoughness: 0.2
-        })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = FLOOR_Y;
-    floor.receiveShadow = true;
-    group.add(floor);
+    buildDeveloperRoom(group);
 
-    [2.6, 4.2].forEach((radius, idx) => {
-        const ring = new THREE.Mesh(
-            new THREE.RingGeometry(radius - 0.015, radius, 96),
-            new THREE.MeshBasicMaterial({
-                color: idx === 0 ? 0x4f46e5 : 0x1e293b,
-                transparent: true,
-                opacity: idx === 0 ? 0.32 : 0.45,
-                side: THREE.DoubleSide
-            })
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = FLOOR_Y + 0.003;
-        group.add(ring);
-    });
-
-    const grid = new THREE.GridHelper(20, 40, 0x1d4ed8, 0x0f1224);
-    grid.position.y = FLOOR_Y + 0.001;
-    grid.material.opacity = 0.20;
-    grid.material.transparent = true;
-    group.add(grid);
-
-    // Subtle grounded floor Ambient Occlusion / Contact Shadow beneath desk & chair
+    // Soft contact shadow under desk and chair (kept from original)
     const aoCanvas = document.createElement('canvas');
     aoCanvas.width = 256;
     aoCanvas.height = 256;
@@ -72,25 +39,6 @@ export function buildWorkstationEnvironment(group, screenTextures) {
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.set(0, FLOOR_Y + 0.004, 0.04);
     group.add(contactShadow);
-
-    // Wide architectural perimeter columns (r = 7.2m, unobtrusive in 360°)
-    const pillarGeo = new THREE.BoxGeometry(0.18, 5.5, 0.28);
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0d1020, metalness: 0.85, roughness: 0.35 });
-    const stripGeo = new THREE.BoxGeometry(0.02, 4.8, 0.02);
-    const stripMat = new THREE.MeshBasicMaterial({ color: 0x4f46e5, transparent: true, opacity: 0.3 });
-
-    for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2 + Math.PI / 8;
-        const r = 7.2;
-        const pGrp = new THREE.Group();
-        pGrp.position.set(Math.cos(angle) * r, FLOOR_Y + 2.75, Math.sin(angle) * r);
-        pGrp.rotation.y = -angle;
-        pGrp.add(new THREE.Mesh(pillarGeo, pillarMat));
-        const strip = new THREE.Mesh(stripGeo, stripMat);
-        strip.position.x = -0.095;
-        pGrp.add(strip);
-        group.add(pGrp);
-    }
 
     // -------------------------------------------------------------
     // 2. Executive Matte Walnut & Slate Studio Desk
