@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import HomeNavbar from '../components/home/HomeNavbar';
-import HeroSection from '../components/home/HeroSection';
+import HeroCinematicSection from '../components/home/HeroCinematicSection';
 import SceneIdeaToWebsite from '../components/home/SceneIdeaToWebsite';
 import SceneVisualEditor from '../components/home/SceneVisualEditor';
 import SceneTemplateGallery from '../components/home/SceneTemplateGallery';
@@ -26,8 +26,8 @@ export default function Home() {
 
             {/* Main Cinematic Scroll Story */}
             <main>
-                {/* 1. Full-Screen 3D Interactive Hero Section */}
-                <HeroSection onOpenLogin={() => setOpenLogin(true)} />
+                {/* 1. Full-Screen 3D Interactive Human x AI Creation Studio Hero */}
+                <HeroCinematicSection onOpenLogin={() => setOpenLogin(true)} />
 
                 {/* 2. Scene A: Natural Language Prompt to Complete Website */}
                 <SceneIdeaToWebsite />
