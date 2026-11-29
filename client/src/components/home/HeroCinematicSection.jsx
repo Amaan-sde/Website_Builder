@@ -25,7 +25,7 @@ const CHAPTERS = [
 ];
 
 const ORBIT_PRESETS = [
-    { label: 'Workstation', pos: [1.99, 0.50, 0.30], target: [-0.24, -0.08, 0.02] },
+    { label: 'Workstation', pos: [2.50, 0.60, -2.15], target: [-0.26, -0.08, 0.30] },
     { label: 'Front Wall', pos: [0.0, 0.58, 2.30], target: [0.0, 0.58, -4.98] },
     { label: 'Back Wall', pos: [0.0, 0.58, -2.30], target: [0.0, 0.58, 4.98] },
     { label: 'Harry Potter', pos: [-2.30, 0.55, 1.2], target: [5.48, 0.55, 1.2] },
@@ -42,6 +42,7 @@ export default function HeroCinematicSection({ onOpenLogin }) {
     // 3D Playback & Camera Control State
     const [cameraMode, setCameraMode] = useState('cinematic'); // 'cinematic' | 'explore'
     const [isPlaying, setIsPlaying] = useState(true);
+    const [isRotating, setIsRotating] = useState(false);
     const [seekCommand, setSeekCommand] = useState(null);
     const [orbitPresetCommand, setOrbitPresetCommand] = useState(null);
     const [zoomCommand, setZoomCommand] = useState(null);
@@ -153,10 +154,13 @@ export default function HeroCinematicSection({ onOpenLogin }) {
                 zoomCommand={zoomCommand}
                 onProgressChange={handleProgressChange}
                 onModeChange={handleModeChange}
+                onRotatingChange={setIsRotating}
             />
 
-            {/* Soft Left Readability Vignette Only — leaves Right & Center 3D Character completely vivid */}
-            <div className="absolute inset-y-0 left-0 w-full lg:w-[50%] pointer-events-none z-10 bg-gradient-to-r from-[#05050c]/88 via-[#05050c]/45 to-transparent" />
+            {/* Soft Left Readability Vignette Only — leaves Right & Center 3D Character completely vivid, smoothly hides during 360° rotation */}
+            <div className={`absolute inset-y-0 left-0 w-full lg:w-[50%] pointer-events-none z-10 bg-gradient-to-r from-[#05050c]/88 via-[#05050c]/45 to-transparent transition-opacity duration-300 ease-out ${
+                isRotating ? 'opacity-0' : 'opacity-100'
+            }`} />
             <div className="absolute inset-x-0 bottom-0 h-36 pointer-events-none z-10 bg-gradient-to-t from-[#05050c] via-[#05050c]/60 to-transparent" />
 
             {/* Top Mode Switcher Bar: [CINEMATIC EXPERIENCE] vs [EXPLORE 360°] */}
@@ -231,7 +235,9 @@ export default function HeroCinematicSection({ onOpenLogin }) {
 
             {/* Hero Main Foreground Content (Left Column) */}
             <div className="relative z-20 max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-center my-auto py-4 pointer-events-none">
-                <div className="lg:col-span-6 xl:col-span-5 text-left space-y-5 pointer-events-auto">
+                <div className={`lg:col-span-6 xl:col-span-5 text-left space-y-5 transition-all duration-300 ease-out ${
+                    isRotating ? 'opacity-0 scale-[0.98] pointer-events-none' : 'opacity-100 scale-100 pointer-events-auto'
+                }`}>
                     {/* Eyebrow Badge */}
                     <motion.div
                         initial={{ opacity: 0, y: 12 }}

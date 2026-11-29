@@ -14,7 +14,8 @@ import {
     ArrowLeft, CheckCircle2, AlertCircle, Terminal, Globe, Search,
     PanelLeftClose, PanelLeftOpen, MousePointerClick, Palette, Type,
     Move, UploadCloud, GitBranch, Undo2, Redo2, LayoutGrid, Sliders,
-    Image as ImageIcon, Link2, Trash2, EyeOff, Maximize2, Minimize2
+    Image as ImageIcon, Link2, Trash2, EyeOff, Maximize2, Minimize2,
+    Lock, Unlock, ArrowUp, ArrowDown, ZoomIn, ZoomOut
 } from 'lucide-react';
 
 const GithubIcon = ({ className = 'w-4 h-4', ...props }) => (
@@ -47,51 +48,231 @@ const timeAgo = (date) => {
 };
 
 // ==============================================================================
-// INSPECTOR & PREVIEW ISOLATION SHIELD INJECTION SCRIPT
+// INSPECTOR & PREVIEW DIRECT MANIPULATION SUITE
 // - Prevents iframe from navigating to parent origin / Code2Cloud workspace
 // - Smooth scrolls anchor links (#features, #about, #pricing)
 // - Opens external links safely in parent tab
 // - Intercepts form submissions and sends payload to parent
 // - Extracts recursive DOM tree for Visual Layers tree
-// - Provides element selection, outline guides, badges, and real-time DOM mutation
+// - Provides 8-handle resizing, mouse drag-and-drop movement, snapping guides,
+//   coordinates & dimensions badge, floating contextual toolbar, inline text editing,
+//   and sub-millisecond zero-reload live DOM mutations.
 // ==============================================================================
 const INSPECTOR_INJECTION = `
 <base target="_self">
 <style id="gw-inspector-styles">
-  .gw-inspector-hover {
-    outline: 2px dashed #6366f1 !important;
-    outline-offset: -2px !important;
-    cursor: crosshair !important;
-  }
-  .gw-inspector-selected {
-    outline: 2px solid #8b5cf6 !important;
-    outline-offset: -2px !important;
-    box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.35) !important;
-  }
-  #gw-inspector-badge {
+  #gw-overlay-container {
     position: fixed;
-    z-index: 99999999;
-    display: none;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
-    background: #4f46e5;
-    color: #ffffff;
+    z-index: 99999990;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #gw-guide-v {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    border-left: 1.5px dashed #06b6d4;
+    z-index: 99999991;
+    pointer-events: none;
+    display: none;
+  }
+  #gw-guide-h {
+    position: fixed;
+    left: 0;
+    right: 0;
+    height: 1px;
+    border-top: 1.5px dashed #06b6d4;
+    z-index: 99999991;
+    pointer-events: none;
+    display: none;
+  }
+  #gw-hover-box {
+    position: fixed;
+    border: 2px dashed #6366f1;
+    pointer-events: none;
+    z-index: 99999989;
+    display: none;
+    transition: all 0.05s ease;
+    border-radius: 2px;
+  }
+  #gw-selection-box {
+    position: fixed;
+    display: none;
+    border: 2px solid #8b5cf6;
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25), 0 8px 24px rgba(0,0,0,0.35);
+    pointer-events: none;
+    z-index: 99999992;
+    border-radius: 2px;
+  }
+  #gw-selection-box * {
+    box-sizing: border-box;
+  }
+  #gw-floating-toolbar {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: #0f172a;
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 10px 25px -5px rgba(0,0,0,0.6);
+    padding: 3px 6px;
+    border-radius: 8px;
+    pointer-events: auto;
+    white-space: nowrap;
+    user-select: none;
+    z-index: 99999995;
+  }
+  .gw-tb-drag {
+    cursor: grab;
+    padding: 3px 6px;
+    border-radius: 4px;
+    color: #94a3b8;
+    background: rgba(255,255,255,0.06);
+    font-size: 13px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .gw-tb-drag:hover {
+    background: rgba(255,255,255,0.15);
+    color: #f8fafc;
+  }
+  .gw-tb-drag:active {
+    cursor: grabbing;
+  }
+  .gw-tb-tag {
+    font-family: monospace;
     font-size: 11px;
     font-weight: 700;
+    color: #c7d2fe;
+    padding: 2px 6px;
+    background: rgba(99, 102, 241, 0.25);
+    border: 1px solid rgba(99, 102, 241, 0.4);
+    border-radius: 4px;
+  }
+  .gw-tb-btn {
+    border: none;
+    background: transparent;
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 7px;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    transition: background 0.1s, color 0.1s;
+  }
+  .gw-tb-btn:hover {
+    background: rgba(255,255,255,0.12);
+    color: #ffffff;
+  }
+  .gw-tb-del:hover {
+    background: rgba(239, 68, 68, 0.25);
+    color: #fca5a5;
+  }
+  .gw-resize-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: #ffffff;
+    border: 2px solid #8b5cf6;
+    border-radius: 2px;
+    pointer-events: auto;
+    z-index: 99999996;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+  }
+  .gw-h-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+  .gw-h-n  { top: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+  .gw-h-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+  .gw-h-e  { top: calc(50% - 5px); right: -5px; cursor: ew-resize; }
+  .gw-h-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+  .gw-h-s  { bottom: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+  .gw-h-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+  .gw-h-w  { top: calc(50% - 5px); left: -5px; cursor: ew-resize; }
+
+  #gw-info-pill {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1e1b4b;
+    border: 1px solid #818cf8;
+    color: #e0e7ff;
+    font-size: 11px;
+    font-weight: 600;
     padding: 3px 8px;
     border-radius: 6px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-    transition: opacity 0.1s ease;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    pointer-events: none;
+    white-space: nowrap;
+    font-family: monospace;
+    z-index: 99999994;
+  }
+  [contenteditable="true"] {
+    outline: 2px solid #06b6d4 !important;
+    outline-offset: 2px !important;
+    cursor: text !important;
   }
 </style>
-<div id="gw-inspector-badge"></div>
+<div id="gw-overlay-container">
+  <div id="gw-guide-v"></div>
+  <div id="gw-guide-h"></div>
+  <div id="gw-hover-box"></div>
+  <div id="gw-selection-box">
+    <div id="gw-floating-toolbar">
+      <div class="gw-tb-drag" id="gw-tb-drag" title="Drag to Move">⠿</div>
+      <span class="gw-tb-tag" id="gw-tb-tag">&lt;div&gt;</span>
+      <button class="gw-tb-btn" id="gw-tb-edit" title="Edit Text (or Double Click)">✏️ Edit</button>
+      <button class="gw-tb-btn" id="gw-tb-up" title="Move Up (DOM)">▲</button>
+      <button class="gw-tb-btn" id="gw-tb-down" title="Move Down (DOM)">▼</button>
+      <button class="gw-tb-btn" id="gw-tb-dup" title="Duplicate (⌘D)">⧉</button>
+      <button class="gw-tb-btn gw-tb-del" id="gw-tb-del" title="Delete (Del)">🗑</button>
+    </div>
+    <div class="gw-resize-handle gw-h-nw" data-handle="nw"></div>
+    <div class="gw-resize-handle gw-h-n" data-handle="n"></div>
+    <div class="gw-resize-handle gw-h-ne" data-handle="ne"></div>
+    <div class="gw-resize-handle gw-h-e" data-handle="e"></div>
+    <div class="gw-resize-handle gw-h-se" data-handle="se"></div>
+    <div class="gw-resize-handle gw-h-s" data-handle="s"></div>
+    <div class="gw-resize-handle gw-h-sw" data-handle="sw"></div>
+    <div class="gw-resize-handle gw-h-w" data-handle="w"></div>
+    <div id="gw-info-pill"></div>
+  </div>
+</div>
 <script id="gw-inspector-script">
 (function() {
   window.__gwInspectorActive = false;
+  window.__gwPositioningMode = 'flow'; // 'flow' | 'free'
   let hoveredEl = null;
   let selectedEl = null;
   let elementIdCounter = 1;
-  const badge = document.getElementById('gw-inspector-badge');
+  let isDragging = false;
+  let isResizing = false;
+  let activeResizeHandle = null;
+  let dragStartX = 0, dragStartY = 0;
+  let startRect = null;
+  let origMarginLeft = 0, origMarginTop = 0;
+  let origLeft = 0, origTop = 0;
+  let aspectRatio = 1;
+
+  const overlayContainer = document.getElementById('gw-overlay-container');
+  const selectionBox = document.getElementById('gw-selection-box');
+  const hoverBox = document.getElementById('gw-hover-box');
+  const floatingToolbar = document.getElementById('gw-floating-toolbar');
+  const tbTag = document.getElementById('gw-tb-tag');
+  const infoPill = document.getElementById('gw-info-pill');
+  const guideV = document.getElementById('gw-guide-v');
+  const guideH = document.getElementById('gw-guide-h');
 
   // -------------------------------------------------------------
   // 1. PREVIEW NAVIGATION & ISOLATION SHIELD
@@ -102,16 +283,12 @@ const INSPECTOR_INJECTION = `
     if (!anchor) return;
 
     if (window.__gwInspectorActive) {
-      // In Visual Inspector mode, selection takes precedence over navigation
       e.preventDefault();
       e.stopPropagation();
       return;
     }
 
     const href = anchor.getAttribute('href') || '';
-    const target = anchor.getAttribute('target');
-
-    // Prevent default navigation to avoid reloading Code2Cloud inside iframe
     e.preventDefault();
     e.stopPropagation();
 
@@ -119,7 +296,6 @@ const INSPECTOR_INJECTION = `
       return;
     }
 
-    // In-page hash anchor link (#features, #pricing, etc.)
     if (href.startsWith('#')) {
       const targetId = href.substring(1);
       const targetEl = document.getElementById(targetId) || document.querySelector('[name="' + targetId + '"]');
@@ -129,7 +305,6 @@ const INSPECTOR_INJECTION = `
       return;
     }
 
-    // External link (https://, http://, mailto:, tel:)
     if (/^(?:https?:)?\\/\\//i.test(href) || href.startsWith('mailto:') || href.startsWith('tel:')) {
       if (href.startsWith('mailto:') || href.startsWith('tel:')) {
         window.parent.postMessage({ type: 'GENWEB_TOAST', message: 'Triggered link: ' + href }, '*');
@@ -139,7 +314,6 @@ const INSPECTOR_INJECTION = `
       return;
     }
 
-    // Internal multi-page link (e.g. "about.html", "/contact")
     const cleanPath = href.replace(/^\\.?\\//, '');
     window.parent.postMessage({
       type: 'GENWEB_PREVIEW_NAVIGATE',
@@ -148,7 +322,6 @@ const INSPECTOR_INJECTION = `
     }, '*');
   }, true);
 
-  // Intercept form submissions
   document.addEventListener('submit', function(e) {
     e.preventDefault();
     e.stopPropagation();
@@ -170,7 +343,6 @@ const INSPECTOR_INJECTION = `
     }, 2500);
   }, true);
 
-  // Override window.open
   window.open = function(url, target, features) {
     if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
       return window.parent.open(url, '_blank', 'noopener,noreferrer');
@@ -188,7 +360,7 @@ const INSPECTOR_INJECTION = `
       if (node.nodeType !== 1) return null;
       const tag = node.tagName.toLowerCase();
       if (['script', 'style', 'noscript', 'meta', 'link'].includes(tag)) return null;
-      if (node.id === 'gw-inspector-badge' || node.id === 'compile-error-banner') return null;
+      if (node.id === 'gw-overlay-container' || node.id === 'compile-error-banner' || node.closest('#gw-overlay-container')) return null;
 
       if (!node.dataset.gwId) {
         node.dataset.gwId = 'gw-el-' + (elementIdCounter++);
@@ -248,18 +420,45 @@ const INSPECTOR_INJECTION = `
     return text;
   }
 
-  function positionBadge(el) {
-    if (!badge || !el) return;
+  // -------------------------------------------------------------
+  // 3. OVERLAY UPDATE & SELECTION SYNC
+  // -------------------------------------------------------------
+  function updateOverlayPosition(el) {
+    if (!el || !el.isConnected) {
+      if (selectionBox) selectionBox.style.display = 'none';
+      return;
+    }
     const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      if (selectionBox) selectionBox.style.display = 'none';
+      return;
+    }
+
+    selectionBox.style.display = 'block';
+    selectionBox.style.top = rect.top + 'px';
+    selectionBox.style.left = rect.left + 'px';
+    selectionBox.style.width = Math.max(12, rect.width) + 'px';
+    selectionBox.style.height = Math.max(12, rect.height) + 'px';
+
     const tag = el.tagName.toLowerCase();
     const firstCls = (typeof el.className === 'string') ? el.className.trim().split(/\\s+/).find(c => !c.startsWith('gw-')) : '';
-    const label = '<' + tag + (firstCls ? ('.' + firstCls.slice(0, 15)) : '') + '> ' + Math.round(rect.width) + '×' + Math.round(rect.height);
-    badge.textContent = label;
-    badge.style.display = 'block';
-    const top = Math.max(4, rect.top - 24);
-    const left = Math.max(4, rect.left);
-    badge.style.top = top + 'px';
-    badge.style.left = left + 'px';
+    tbTag.textContent = '<' + tag + (firstCls ? ('.' + firstCls.slice(0, 12)) : '') + '>';
+
+    if (rect.top < 46) {
+      floatingToolbar.style.bottom = 'auto';
+      floatingToolbar.style.top = 'calc(100% + 8px)';
+      infoPill.style.top = 'auto';
+      infoPill.style.bottom = 'calc(100% + 8px)';
+    } else {
+      floatingToolbar.style.bottom = 'calc(100% + 8px)';
+      floatingToolbar.style.top = 'auto';
+      infoPill.style.top = 'calc(100% + 6px)';
+      infoPill.style.bottom = 'auto';
+    }
+
+    if (!isDragging && !isResizing) {
+      infoPill.textContent = Math.round(rect.width) + ' × ' + Math.round(rect.height) + ' px';
+    }
   }
 
   function notifyElementSelected(target) {
@@ -292,49 +491,496 @@ const INSPECTOR_INJECTION = `
           padding: computed.padding,
           margin: computed.margin,
           borderRadius: computed.borderRadius,
-          display: computed.display
+          display: computed.display,
+          width: computed.width,
+          height: computed.height,
+          position: computed.position,
+          left: computed.left,
+          top: computed.top,
+          marginLeft: computed.marginLeft,
+          marginTop: computed.marginTop,
+          opacity: computed.opacity,
+          zIndex: computed.zIndex
         }
       }
     }, '*');
   }
 
+  // -------------------------------------------------------------
+  // 4. MOUSE HOVER & CLICK SELECTION
+  // -------------------------------------------------------------
   document.addEventListener('mouseover', function(e) {
-    if (!window.__gwInspectorActive) return;
+    if (!window.__gwInspectorActive || isDragging || isResizing) return;
     const target = e.target;
-    if (target === badge || target === document.body || target === document.documentElement) return;
-    if (hoveredEl && hoveredEl !== target) {
-      hoveredEl.classList.remove('gw-inspector-hover');
-    }
+    if (!target || target === document.body || target === document.documentElement || target.closest('#gw-overlay-container')) return;
+
     hoveredEl = target;
-    target.classList.add('gw-inspector-hover');
-    positionBadge(target);
+    const rect = target.getBoundingClientRect();
+    hoverBox.style.display = 'block';
+    hoverBox.style.top = rect.top + 'px';
+    hoverBox.style.left = rect.left + 'px';
+    hoverBox.style.width = rect.width + 'px';
+    hoverBox.style.height = rect.height + 'px';
   }, true);
 
   document.addEventListener('mouseout', function(e) {
-    if (!window.__gwInspectorActive) return;
-    if (e.target && e.target.classList) {
-      e.target.classList.remove('gw-inspector-hover');
-    }
-    if (badge && !hoveredEl) badge.style.display = 'none';
+    if (!window.__gwInspectorActive || isDragging || isResizing) return;
+    if (hoverBox && !hoveredEl) hoverBox.style.display = 'none';
   }, true);
 
   document.addEventListener('click', function(e) {
     if (!window.__gwInspectorActive) return;
+    const target = e.target;
+    if (target.closest('#gw-overlay-container')) return;
+
     e.preventDefault();
     e.stopPropagation();
 
-    const target = e.target;
-    if (target === badge || target === document.body || target === document.documentElement) return;
+    if (target === document.body || target === document.documentElement) return;
 
-    if (selectedEl) {
-      selectedEl.classList.remove('gw-inspector-selected');
-    }
     selectedEl = target;
-    target.classList.add('gw-inspector-selected');
-    positionBadge(target);
-    notifyElementSelected(target);
+    if (hoverBox) hoverBox.style.display = 'none';
+    updateOverlayPosition(selectedEl);
+    notifyElementSelected(selectedEl);
   }, true);
 
+  window.addEventListener('scroll', function() {
+    if (selectedEl) updateOverlayPosition(selectedEl);
+  }, true);
+
+  window.addEventListener('resize', function() {
+    if (selectedEl) updateOverlayPosition(selectedEl);
+  }, true);
+
+  // -------------------------------------------------------------
+  // 5. DIRECT DRAG-AND-DROP MOVEMENT ENGINE WITH SNAPPING
+  // -------------------------------------------------------------
+  function getSnapPoints(el) {
+    const vGuides = [];
+    const hGuides = [];
+    const parent = el.offsetParent || el.parentElement || document.body;
+    if (parent && parent !== el) {
+      const pRect = parent.getBoundingClientRect();
+      vGuides.push(pRect.left, pRect.left + pRect.width / 2, pRect.right);
+      hGuides.push(pRect.top, pRect.top + pRect.height / 2, pRect.bottom);
+    }
+    if (el.parentElement) {
+      for (let sib of el.parentElement.children) {
+        if (sib !== el && !sib.closest('#gw-overlay-container')) {
+          const sRect = sib.getBoundingClientRect();
+          vGuides.push(sRect.left, sRect.left + sRect.width / 2, sRect.right);
+          hGuides.push(sRect.top, sRect.top + sRect.height / 2, sRect.bottom);
+        }
+      }
+    }
+    return { vGuides, hGuides };
+  }
+
+  function startDrag(e) {
+    if (!selectedEl) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isDragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    startRect = selectedEl.getBoundingClientRect();
+
+    const computed = window.getComputedStyle(selectedEl);
+    origMarginLeft = parseFloat(computed.marginLeft) || 0;
+    origMarginTop = parseFloat(computed.marginTop) || 0;
+    origLeft = parseFloat(computed.left) || 0;
+    origTop = parseFloat(computed.top) || 0;
+
+    const snapPoints = getSnapPoints(selectedEl);
+
+    function onMouseMove(ev) {
+      if (!isDragging) return;
+      let dx = ev.clientX - dragStartX;
+      let dy = ev.clientY - dragStartY;
+
+      let candX = startRect.left + dx;
+      let candY = startRect.top + dy;
+      let candCenterX = candX + startRect.width / 2;
+      let candCenterY = candY + startRect.height / 2;
+      let candRight = candX + startRect.width;
+      let candBottom = candY + startRect.height;
+
+      // Snapping check (threshold: 7px)
+      let snapV = null;
+      let snapH = null;
+      const SNAP_THRESH = 7;
+
+      for (let g of snapPoints.vGuides) {
+        if (Math.abs(candX - g) < SNAP_THRESH) { dx += (g - candX); snapV = g; break; }
+        if (Math.abs(candCenterX - g) < SNAP_THRESH) { dx += (g - candCenterX); snapV = g; break; }
+        if (Math.abs(candRight - g) < SNAP_THRESH) { dx += (g - candRight); snapV = g; break; }
+      }
+
+      for (let g of snapPoints.hGuides) {
+        if (Math.abs(candY - g) < SNAP_THRESH) { dy += (g - candY); snapH = g; break; }
+        if (Math.abs(candCenterY - g) < SNAP_THRESH) { dy += (g - candCenterY); snapH = g; break; }
+        if (Math.abs(candBottom - g) < SNAP_THRESH) { dy += (g - candBottom); snapH = g; break; }
+      }
+
+      // Display snapping guide lines
+      if (snapV !== null) {
+        guideV.style.left = snapV + 'px';
+        guideV.style.display = 'block';
+      } else {
+        guideV.style.display = 'none';
+      }
+
+      if (snapH !== null) {
+        guideH.style.top = snapH + 'px';
+        guideH.style.display = 'block';
+      } else {
+        guideH.style.display = 'none';
+      }
+
+      // Apply coordinates based on positioning mode
+      if (window.__gwPositioningMode === 'free') {
+        selectedEl.style.position = 'absolute';
+        selectedEl.style.left = (origLeft + dx) + 'px';
+        selectedEl.style.top = (origTop + dy) + 'px';
+      } else {
+        // Flow mode: adjust margins to preserve layout flow
+        selectedEl.style.marginLeft = (origMarginLeft + dx) + 'px';
+        selectedEl.style.marginTop = (origMarginTop + dy) + 'px';
+      }
+
+      updateOverlayPosition(selectedEl);
+      const signX = dx >= 0 ? '+' : '';
+      const signY = dy >= 0 ? '+' : '';
+      infoPill.textContent = 'ΔX: ' + signX + Math.round(dx) + 'px  ΔY: ' + signY + Math.round(dy) + 'px';
+    }
+
+    function onMouseUp(ev) {
+      if (!isDragging) return;
+      isDragging = false;
+      guideV.style.display = 'none';
+      guideH.style.display = 'none';
+      window.removeEventListener('mousemove', onMouseMove, true);
+      window.removeEventListener('mouseup', onMouseUp, true);
+
+      const dx = ev.clientX - dragStartX;
+      const dy = ev.clientY - dragStartY;
+      const computed = window.getComputedStyle(selectedEl);
+
+      window.parent.postMessage({
+        type: 'GENWEB_ELEMENT_MOVED',
+        data: {
+          gwId: selectedEl.dataset.gwId,
+          dx: Math.round(dx),
+          dy: Math.round(dy),
+          mode: window.__gwPositioningMode,
+          styles: {
+            position: computed.position,
+            left: computed.left,
+            top: computed.top,
+            marginLeft: computed.marginLeft,
+            marginTop: computed.marginTop
+          }
+        }
+      }, '*');
+
+      extractDomTree();
+    }
+
+    window.addEventListener('mousemove', onMouseMove, true);
+    window.addEventListener('mouseup', onMouseUp, true);
+  }
+
+  const tbDrag = document.getElementById('gw-tb-drag');
+  if (tbDrag) {
+    tbDrag.addEventListener('mousedown', startDrag);
+  }
+
+  // Also support dragging directly on selected element with 4px threshold
+  document.addEventListener('mousedown', function(e) {
+    if (!window.__gwInspectorActive || !selectedEl) return;
+    if (e.target !== selectedEl && !selectedEl.contains(e.target)) return;
+    if (e.target.closest('#gw-overlay-container')) return;
+    if (e.target.getAttribute('contenteditable') === 'true') return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+
+    function checkDragThreshold(ev) {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 4) {
+        window.removeEventListener('mousemove', checkDragThreshold, true);
+        window.removeEventListener('mouseup', cancelThreshold, true);
+        startDrag(ev);
+      }
+    }
+
+    function cancelThreshold() {
+      window.removeEventListener('mousemove', checkDragThreshold, true);
+      window.removeEventListener('mouseup', cancelThreshold, true);
+    }
+
+    window.addEventListener('mousemove', checkDragThreshold, true);
+    window.addEventListener('mouseup', cancelThreshold, true);
+  }, true);
+
+  // -------------------------------------------------------------
+  // 6. DIRECT 8-HANDLE ELEMENT RESIZING ENGINE
+  // -------------------------------------------------------------
+  document.querySelectorAll('.gw-resize-handle').forEach(handle => {
+    handle.addEventListener('mousedown', function(e) {
+      if (!selectedEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      isResizing = true;
+      activeResizeHandle = handle.dataset.handle;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      startRect = selectedEl.getBoundingClientRect();
+      aspectRatio = startRect.width / Math.max(1, startRect.height);
+
+      function onMouseMove(ev) {
+        if (!isResizing) return;
+        let deltaX = ev.clientX - startX;
+        let deltaY = ev.clientY - startY;
+
+        let newWidth = startRect.width;
+        let newHeight = startRect.height;
+
+        // East / West width calculations
+        if (['e', 'ne', 'se'].includes(activeResizeHandle)) {
+          newWidth = Math.max(16, startRect.width + deltaX);
+        } else if (['w', 'nw', 'sw'].includes(activeResizeHandle)) {
+          newWidth = Math.max(16, startRect.width - deltaX);
+        }
+
+        // North / South height calculations
+        if (['s', 'se', 'sw'].includes(activeResizeHandle)) {
+          newHeight = Math.max(16, startRect.height + deltaY);
+        } else if (['n', 'ne', 'nw'].includes(activeResizeHandle)) {
+          newHeight = Math.max(16, startRect.height - deltaY);
+        }
+
+        // Shift key or Image aspect ratio lock
+        if (ev.shiftKey || selectedEl.tagName.toLowerCase() === 'img') {
+          if (['e', 'w'].includes(activeResizeHandle)) {
+            newHeight = newWidth / aspectRatio;
+          } else {
+            newWidth = newHeight * aspectRatio;
+          }
+        }
+
+        newWidth = Math.round(newWidth);
+        newHeight = Math.round(newHeight);
+
+        selectedEl.style.width = newWidth + 'px';
+        selectedEl.style.height = newHeight + 'px';
+
+        updateOverlayPosition(selectedEl);
+        infoPill.textContent = 'W: ' + newWidth + 'px  H: ' + newHeight + 'px';
+      }
+
+      function onMouseUp() {
+        if (!isResizing) return;
+        isResizing = false;
+        window.removeEventListener('mousemove', onMouseMove, true);
+        window.removeEventListener('mouseup', onMouseUp, true);
+
+        const computed = window.getComputedStyle(selectedEl);
+        window.parent.postMessage({
+          type: 'GENWEB_ELEMENT_RESIZED',
+          data: {
+            gwId: selectedEl.dataset.gwId,
+            width: computed.width,
+            height: computed.height,
+            styles: {
+              width: computed.width,
+              height: computed.height
+            }
+          }
+        }, '*');
+
+        extractDomTree();
+      }
+
+      window.addEventListener('mousemove', onMouseMove, true);
+      window.addEventListener('mouseup', onMouseUp, true);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 7. DIRECT INLINE TEXT EDITING (DOUBLE-CLICK)
+  // -------------------------------------------------------------
+  function startInlineTextEdit(target) {
+    if (!target) return;
+    target.setAttribute('contenteditable', 'true');
+    target.focus();
+
+    // Select all text
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    selectionBox.style.display = 'none';
+
+    function finishEdit() {
+      target.removeAttribute('contenteditable');
+      target.removeEventListener('blur', finishEdit);
+      target.removeEventListener('keydown', onKeyDown);
+
+      const newText = getDirectText(target);
+      updateOverlayPosition(target);
+
+      window.parent.postMessage({
+        type: 'GENWEB_TEXT_EDITED',
+        data: {
+          gwId: target.dataset.gwId,
+          text: newText
+        }
+      }, '*');
+
+      extractDomTree();
+    }
+
+    function onKeyDown(ev) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        finishEdit();
+      } else if (ev.key === 'Enter' && !ev.shiftKey && ['h1','h2','h3','h4','h5','h6','button','a','span'].includes(target.tagName.toLowerCase())) {
+        ev.preventDefault();
+        finishEdit();
+      }
+    }
+
+    target.addEventListener('blur', finishEdit);
+    target.addEventListener('keydown', onKeyDown);
+  }
+
+  document.addEventListener('dblclick', function(e) {
+    if (!window.__gwInspectorActive) return;
+    const target = e.target;
+    if (target.closest('#gw-overlay-container')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    selectedEl = target;
+    startInlineTextEdit(target);
+  }, true);
+
+  const tbEdit = document.getElementById('gw-tb-edit');
+  if (tbEdit) {
+    tbEdit.addEventListener('click', function(e) {
+      e.stopPropagation();
+      startInlineTextEdit(selectedEl);
+    });
+  }
+
+  // -------------------------------------------------------------
+  // 8. FLOATING TOOLBAR ACTIONS (DUPLICATE, DELETE, REORDER)
+  // -------------------------------------------------------------
+  const tbDup = document.getElementById('gw-tb-dup');
+  if (tbDup) {
+    tbDup.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!selectedEl || !selectedEl.parentNode) return;
+      const clone = selectedEl.cloneNode(true);
+      delete clone.dataset.gwId;
+      selectedEl.parentNode.insertBefore(clone, selectedEl.nextSibling);
+      updateOverlayPosition(selectedEl);
+      extractDomTree();
+      window.parent.postMessage({ type: 'GENWEB_TOAST', message: 'Element duplicated' }, '*');
+    });
+  }
+
+  const tbDel = document.getElementById('gw-tb-del');
+  if (tbDel) {
+    tbDel.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!selectedEl || !selectedEl.parentNode) return;
+      const elToRemove = selectedEl;
+      selectionBox.style.display = 'none';
+      selectedEl = null;
+      elToRemove.parentNode.removeChild(elToRemove);
+      extractDomTree();
+      window.parent.postMessage({ type: 'GENWEB_TOAST', message: 'Element deleted' }, '*');
+    });
+  }
+
+  const tbUp = document.getElementById('gw-tb-up');
+  if (tbUp) {
+    tbUp.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!selectedEl || !selectedEl.previousElementSibling) return;
+      selectedEl.parentNode.insertBefore(selectedEl, selectedEl.previousElementSibling);
+      updateOverlayPosition(selectedEl);
+      extractDomTree();
+    });
+  }
+
+  const tbDown = document.getElementById('gw-tb-down');
+  if (tbDown) {
+    tbDown.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!selectedEl || !selectedEl.nextElementSibling) return;
+      selectedEl.parentNode.insertBefore(selectedEl.nextElementSibling, selectedEl);
+      updateOverlayPosition(selectedEl);
+      extractDomTree();
+    });
+  }
+
+  // Keyboard shortcuts in preview
+  window.addEventListener('keydown', function(e) {
+    if (!window.__gwInspectorActive || !selectedEl) return;
+    if (selectedEl.getAttribute('contenteditable') === 'true') return;
+
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      if (selectedEl && selectedEl.parentNode) {
+        const elToRemove = selectedEl;
+        selectionBox.style.display = 'none';
+        selectedEl = null;
+        elToRemove.parentNode.removeChild(elToRemove);
+        extractDomTree();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      selectionBox.style.display = 'none';
+      selectedEl = null;
+    } else if ((e.metaKey || e.ctrlKey) && e.key === 'd') {
+      e.preventDefault();
+      if (selectedEl && selectedEl.parentNode) {
+        const clone = selectedEl.cloneNode(true);
+        delete clone.dataset.gwId;
+        selectedEl.parentNode.insertBefore(clone, selectedEl.nextSibling);
+        updateOverlayPosition(selectedEl);
+        extractDomTree();
+      }
+    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const computed = window.getComputedStyle(selectedEl);
+      if (window.__gwPositioningMode === 'free') {
+        const curLeft = parseFloat(computed.left) || 0;
+        const curTop = parseFloat(computed.top) || 0;
+        if (e.key === 'ArrowUp') selectedEl.style.top = (curTop - step) + 'px';
+        if (e.key === 'ArrowDown') selectedEl.style.top = (curTop + step) + 'px';
+        if (e.key === 'ArrowLeft') selectedEl.style.left = (curLeft - step) + 'px';
+        if (e.key === 'ArrowRight') selectedEl.style.left = (curLeft + step) + 'px';
+      } else {
+        const curML = parseFloat(computed.marginLeft) || 0;
+        const curMT = parseFloat(computed.marginTop) || 0;
+        if (e.key === 'ArrowUp') selectedEl.style.marginTop = (curMT - step) + 'px';
+        if (e.key === 'ArrowDown') selectedEl.style.marginTop = (curMT + step) + 'px';
+        if (e.key === 'ArrowLeft') selectedEl.style.marginLeft = (curML - step) + 'px';
+        if (e.key === 'ArrowRight') selectedEl.style.marginLeft = (curML + step) + 'px';
+      }
+      updateOverlayPosition(selectedEl);
+    }
+  });
+
+  // -------------------------------------------------------------
+  // 9. INSTANT ZERO-RELOAD POSTMESSAGE HANDLER
+  // -------------------------------------------------------------
   window.addEventListener('message', function(event) {
     const msg = event.data;
     if (!msg || typeof msg !== 'object') return;
@@ -342,12 +988,17 @@ const INSPECTOR_INJECTION = `
     if (msg.type === 'GENWEB_TOGGLE_INSPECTOR') {
       window.__gwInspectorActive = !!msg.active;
       if (!window.__gwInspectorActive) {
-        if (hoveredEl) hoveredEl.classList.remove('gw-inspector-hover');
-        if (selectedEl) selectedEl.classList.remove('gw-inspector-selected');
-        if (badge) badge.style.display = 'none';
+        if (hoverBox) hoverBox.style.display = 'none';
+        if (selectionBox) selectionBox.style.display = 'none';
+        selectedEl = null;
+        hoveredEl = null;
       } else {
         extractDomTree();
       }
+    }
+
+    if (msg.type === 'GENWEB_SET_POSITIONING_MODE') {
+      window.__gwPositioningMode = msg.mode || 'flow';
     }
 
     if (msg.type === 'GENWEB_REQUEST_DOM_TREE') {
@@ -357,25 +1008,38 @@ const INSPECTOR_INJECTION = `
     if (msg.type === 'GENWEB_HOVER_ELEMENT') {
       const el = document.querySelector('[data-gw-id="' + msg.gwId + '"]');
       if (el) {
-        if (hoveredEl && hoveredEl !== el) hoveredEl.classList.remove('gw-inspector-hover');
         hoveredEl = el;
-        el.classList.add('gw-inspector-hover');
-        positionBadge(el);
+        const rect = el.getBoundingClientRect();
+        hoverBox.style.display = 'block';
+        hoverBox.style.top = rect.top + 'px';
+        hoverBox.style.left = rect.left + 'px';
+        hoverBox.style.width = rect.width + 'px';
+        hoverBox.style.height = rect.height + 'px';
       }
     }
 
     if (msg.type === 'GENWEB_SELECT_ELEMENT') {
       const el = document.querySelector('[data-gw-id="' + msg.gwId + '"]');
       if (el) {
-        if (selectedEl) selectedEl.classList.remove('gw-inspector-selected');
         selectedEl = el;
-        el.classList.add('gw-inspector-selected');
         el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        positionBadge(el);
+        updateOverlayPosition(el);
         notifyElementSelected(el);
       }
     }
 
+    // Direct Sub-millisecond Style Application
+    if (msg.type === 'GENWEB_APPLY_STYLE') {
+      const target = msg.gwId ? document.querySelector('[data-gw-id="' + msg.gwId + '"]') : selectedEl;
+      if (target && msg.styles && typeof msg.styles === 'object') {
+        for (let prop in msg.styles) {
+          target.style[prop] = msg.styles[prop];
+        }
+        updateOverlayPosition(target);
+      }
+    }
+
+    // Direct DOM Mutation
     if (msg.type === 'GENWEB_UPDATE_DOM') {
       const { gwId, text, className, src, href, styles } = msg;
       let target = gwId ? document.querySelector('[data-gw-id="' + gwId + '"]') : selectedEl;
@@ -394,7 +1058,7 @@ const INSPECTOR_INJECTION = `
       }
 
       if (className !== undefined && className !== null) {
-        target.className = className + ' gw-inspector-selected';
+        target.className = className;
       }
 
       if (src !== undefined && src !== null && target.tagName.toLowerCase() === 'img') {
@@ -411,16 +1075,16 @@ const INSPECTOR_INJECTION = `
         }
       }
 
-      positionBadge(target);
+      updateOverlayPosition(target);
       extractDomTree();
     }
 
     if (msg.type === 'GENWEB_DELETE_ELEMENT') {
       const el = msg.gwId ? document.querySelector('[data-gw-id="' + msg.gwId + '"]') : selectedEl;
       if (el && el.parentNode) {
-        el.parentNode.removeChild(el);
+        selectionBox.style.display = 'none';
         if (selectedEl === el) selectedEl = null;
-        if (badge) badge.style.display = 'none';
+        el.parentNode.removeChild(el);
         extractDomTree();
       }
     }
@@ -430,8 +1094,20 @@ const INSPECTOR_INJECTION = `
       if (el && el.parentNode) {
         const clone = el.cloneNode(true);
         delete clone.dataset.gwId;
-        clone.classList.remove('gw-inspector-selected', 'gw-inspector-hover');
         el.parentNode.insertBefore(clone, el.nextSibling);
+        extractDomTree();
+      }
+    }
+
+    if (msg.type === 'GENWEB_REORDER_ELEMENT') {
+      const el = msg.gwId ? document.querySelector('[data-gw-id="' + msg.gwId + '"]') : selectedEl;
+      if (el && el.parentNode) {
+        if (msg.direction === 'up' && el.previousElementSibling) {
+          el.parentNode.insertBefore(el, el.previousElementSibling);
+        } else if (msg.direction === 'down' && el.nextElementSibling) {
+          el.parentNode.insertBefore(el.nextElementSibling, el);
+        }
+        updateOverlayPosition(el);
         extractDomTree();
       }
     }
@@ -444,13 +1120,13 @@ const INSPECTOR_INJECTION = `
         } else {
           el.style.display = 'none';
         }
+        updateOverlayPosition(el);
         extractDomTree();
       }
     }
 
     if (msg.type === 'GENWEB_DESELECT') {
-      if (selectedEl) selectedEl.classList.remove('gw-inspector-selected');
-      if (badge) badge.style.display = 'none';
+      if (selectionBox) selectionBox.style.display = 'none';
       selectedEl = null;
     }
   });
@@ -527,11 +1203,27 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
         let c = fileContentsMap[p] || '';
         c = c.replace(/import\s+React(?:\s*,\s*\{[^}]*\})?\s+from\s+['"][^'"]+['"];?/g, '');
         c = c.replace(/import\s+\{[^}]*\}\s+from\s+['"](?:react|react-dom|react-dom\/client)['"];?/g, '');
-        c = c.replace(/import\s*\{([^}]+)\}\s*from\s*['"][^'"]*lucide-react['"];?/g, 'const { $1 } = window.LucideProxy;');
-        c = c.replace(/import\s+([A-Za-z0-9_]+)\s+from\s*['"][^'"]*lucide-react['"];?/g, 'const $1 = window.LucideProxy.$1;');
+        c = c.replace(/import\s*\*\s*as\s+([A-Za-z0-9_]+)\s+from\s*['"][^'"]*lucide-react['"];?/g, 'var $1 = window.LucideProxy;');
+        c = c.replace(/import\s*\{([^}]+)\}\s*from\s*['"][^'"]*lucide-react['"];?/g, (_, imports) => {
+            return imports.split(',').map(s => s.trim()).filter(Boolean).map(part => {
+                const asMatch = part.match(/^([A-Za-z0-9_]+)\s+(?:as|:)\s+([A-Za-z0-9_]+)$/);
+                if (asMatch) return `var ${asMatch[2]} = window.LucideProxy['${asMatch[1]}'];`;
+                if (/^[A-Za-z0-9_]+$/.test(part)) return `var ${part} = window.LucideProxy['${part}'];`;
+                return '';
+            }).filter(Boolean).join(' ');
+        });
+        c = c.replace(/(?:const|let|var)\s*\{([^}]+)\}\s*=\s*window\.LucideProxy;?/g, (_, imports) => {
+            return imports.split(',').map(s => s.trim()).filter(Boolean).map(part => {
+                const asMatch = part.match(/^([A-Za-z0-9_]+)\s+(?:as|:)\s+([A-Za-z0-9_]+)$/);
+                if (asMatch) return `var ${asMatch[2]} = window.LucideProxy['${asMatch[1]}'];`;
+                if (/^[A-Za-z0-9_]+$/.test(part)) return `var ${part} = window.LucideProxy['${part}'];`;
+                return '';
+            }).filter(Boolean).join(' ');
+        });
+        c = c.replace(/import\s+([A-Za-z0-9_]+)\s+from\s*['"][^'"]*lucide-react['"];?/g, 'var $1 = window.LucideProxy.$1;');
         c = c.replace(/import\s+[^;]+from\s+['"][^'"]*lucide-react['"];?/g, '');
         c = c.replace(/import\s+[^;]+from\s+['"][^'"]*(?:framer-motion|motion\/react)['"];?/g, '');
-        c = c.replace(/import\s+['"][^'"]+\.css['"];?/g, '');
+        c = c.replace(/import\s+['"][^'"]+['"];?/g, '');
         c = c.replace(/import\s+[\w\s{},*]+\s+from\s+['"][^'"]+['"];?/g, '');
         c = c.replace(/export\s+default\s+function\s+([A-Za-z0-9_]+)/g, 'function $1');
         c = c.replace(/export\s+default\s+function\s*\(/g, 'function App(');
@@ -787,10 +1479,38 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
 // ==============================================================================
 // RECURSIVE LAYERS TREE NODE COMPONENT
 // ==============================================================================
-function LayerTreeNode({ node, depth = 0, selectedId, onSelect, onHover, onDelete, onDuplicate, onToggleVisibility }) {
+function LayerTreeNode({
+    node,
+    depth = 0,
+    selectedId,
+    onSelect,
+    onHover,
+    onDelete,
+    onDuplicate,
+    onToggleVisibility,
+    onToggleLock,
+    onMoveUp,
+    onMoveDown,
+    isLocked = false,
+    searchQuery = ''
+}) {
     const [expanded, setExpanded] = useState(true);
 
     if (!node) return null;
+
+    const matchesSearch = (item, query) => {
+        if (!query) return true;
+        const q = query.toLowerCase();
+        if (item.tagName?.toLowerCase().includes(q)) return true;
+        if (item.text?.toLowerCase().includes(q)) return true;
+        if (item.className?.toLowerCase().includes(q)) return true;
+        if (item.children && item.children.some(c => matchesSearch(c, query))) return true;
+        return false;
+    };
+
+    if (searchQuery && !matchesSearch(node, searchQuery)) {
+        return null;
+    }
 
     const hasChildren = node.children && node.children.length > 0;
     const isSelected = selectedId === node.gwId;
@@ -811,7 +1531,7 @@ function LayerTreeNode({ node, depth = 0, selectedId, onSelect, onHover, onDelet
                 onMouseEnter={() => onHover(node.gwId)}
                 className={`group flex items-center justify-between py-1 px-2 rounded-lg cursor-pointer transition-all ${
                     isSelected
-                        ? 'bg-indigo-600/25 text-white border border-indigo-500/50 shadow-sm'
+                        ? 'bg-indigo-600/30 text-white border border-indigo-500/60 shadow-sm'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
                 }`}
                 style={{ paddingLeft: `${Math.max(6, depth * 14)}px` }}
@@ -837,10 +1557,34 @@ function LayerTreeNode({ node, depth = 0, selectedId, onSelect, onHover, onDelet
                             "{node.text}"
                         </span>
                     )}
+                    {isLocked && (
+                        <Lock className="w-2.5 h-2.5 text-amber-400 shrink-0 ml-1" />
+                    )}
                 </div>
 
                 {/* Node Quick Action Hover Buttons */}
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onMoveUp && onMoveUp(node.gwId); }}
+                        title="Move Up"
+                        className="p-1 rounded text-slate-500 hover:text-slate-200 hover:bg-white/10"
+                    >
+                        <ChevronRight className="w-2.5 h-2.5 -rotate-90" />
+                    </button>
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onMoveDown && onMoveDown(node.gwId); }}
+                        title="Move Down"
+                        className="p-1 rounded text-slate-500 hover:text-slate-200 hover:bg-white/10"
+                    >
+                        <ChevronRight className="w-2.5 h-2.5 rotate-90" />
+                    </button>
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onToggleLock && onToggleLock(node.gwId); }}
+                        title={isLocked ? "Unlock Element" : "Lock Element"}
+                        className={`p-1 rounded hover:bg-white/10 ${isLocked ? 'text-amber-400' : 'text-slate-500 hover:text-slate-200'}`}
+                    >
+                        <Lock className="w-2.5 h-2.5" />
+                    </button>
                     <button
                         onClick={(e) => { e.stopPropagation(); onToggleVisibility(node.gwId); }}
                         title="Toggle Visibility"
@@ -878,6 +1622,11 @@ function LayerTreeNode({ node, depth = 0, selectedId, onSelect, onHover, onDelet
                             onDelete={onDelete}
                             onDuplicate={onDuplicate}
                             onToggleVisibility={onToggleVisibility}
+                            onToggleLock={onToggleLock}
+                            onMoveUp={onMoveUp}
+                            onMoveDown={onMoveDown}
+                            isLocked={isLocked}
+                            searchQuery={searchQuery}
                         />
                     ))}
                 </div>
@@ -933,6 +1682,11 @@ export default function Workspace() {
     const [customClassInput, setCustomClassInput] = useState('');
     const [domTree, setDomTree] = useState(null);
     const [activeInspectorTab, setActiveInspectorTab] = useState('layout'); // 'layout' | 'typography' | 'appearance' | 'media' | 'actions'
+    const [previewSrcDoc, setPreviewSrcDoc] = useState('');
+    const [zoomLevel, setZoomLevel] = useState(1);
+    const [positioningMode, setPositioningMode] = useState('flow'); // 'flow' | 'free'
+    const [layerSearchQuery, setLayerSearchQuery] = useState('');
+    const [lockedElements, setLockedElements] = useState(new Set());
 
     // GitHub Integration State
     const [showGithubModal, setShowGithubModal] = useState(false);
@@ -1051,6 +1805,9 @@ export default function Workspace() {
             });
             setFileContents(contentsMap);
 
+            const initialBundled = bundlePreviewHtml(contentsMap, projectObj.framework);
+            setPreviewSrcDoc(initialBundled);
+
             const targetFile = selectOptimalActiveFile(fileList, activeFile);
             if (targetFile) {
                 setActiveFile(targetFile);
@@ -1138,12 +1895,14 @@ export default function Workspace() {
     };
 
     const refreshPreview = () => {
+        const refreshed = bundlePreviewHtml(fileContents, project?.framework);
+        setPreviewSrcDoc(refreshed);
         setPreviewKey(k => k + 1);
         toast.success('Preview refreshed');
     };
 
     // -------------------------------------------------------------
-    // VISUAL EDITOR & INSPECTOR CONTROLLERS
+    // VISUAL EDITOR & INSPECTOR CONTROLLERS (ZERO-RELOAD ARCHITECTURE)
     // -------------------------------------------------------------
     const triggerVisualAutoSave = useCallback((targetPath, newContent) => {
         clearTimeout(visualAutoSaveTimer.current);
@@ -1159,6 +1918,152 @@ export default function Workspace() {
             }
         }, 800);
     }, [projectId]);
+
+    const syncStylesToSource = useCallback((newStyles) => {
+        if (!selectedElement) return;
+        const oldStyles = selectedElement.styles || {};
+        const merged = { ...oldStyles, ...newStyles };
+
+        const targetPath = (activeFile && (fileContents[activeFile.path]?.includes(origElemData?.text) || fileContents[activeFile.path]?.includes(origElemData?.className)))
+            ? activeFile.path
+            : (Object.keys(fileContents).find(p => p.endsWith('.jsx') && (fileContents[p]?.includes(origElemData?.text) || fileContents[p]?.includes(origElemData?.className))) ||
+               Object.keys(fileContents).find(p => fileContents[p]?.includes(origElemData?.text) || fileContents[p]?.includes(origElemData?.className)));
+
+        if (targetPath && fileContents[targetPath]) {
+            let code = fileContents[targetPath];
+            pushHistorySnapshot({ ...fileContents });
+
+            let classes = (selectedElement.className || '').split(/\s+/).filter(Boolean);
+
+            if (newStyles.width !== undefined) {
+                const wVal = newStyles.width.toString();
+                classes = classes.filter(c => !/^w-/.test(c));
+                classes.push(wVal === '100%' ? 'w-full' : wVal === 'auto' ? 'w-auto' : `w-[${wVal}]`);
+            }
+            if (newStyles.height !== undefined) {
+                const hVal = newStyles.height.toString();
+                classes = classes.filter(c => !/^h-/.test(c));
+                classes.push(hVal === '100%' ? 'h-full' : hVal === 'auto' ? 'h-auto' : `h-[${hVal}]`);
+            }
+            if (newStyles.marginLeft !== undefined) {
+                classes = classes.filter(c => !/^ml-/.test(c));
+                classes.push(`ml-[${newStyles.marginLeft}]`);
+            }
+            if (newStyles.marginTop !== undefined) {
+                classes = classes.filter(c => !/^mt-/.test(c));
+                classes.push(`mt-[${newStyles.marginTop}]`);
+            }
+            if (newStyles.marginRight !== undefined) {
+                classes = classes.filter(c => !/^mr-/.test(c));
+                classes.push(`mr-[${newStyles.marginRight}]`);
+            }
+            if (newStyles.marginBottom !== undefined) {
+                classes = classes.filter(c => !/^mb-/.test(c));
+                classes.push(`mb-[${newStyles.marginBottom}]`);
+            }
+            if (newStyles.paddingTop !== undefined) {
+                classes = classes.filter(c => !/^pt-/.test(c));
+                classes.push(`pt-[${newStyles.paddingTop}]`);
+            }
+            if (newStyles.paddingRight !== undefined) {
+                classes = classes.filter(c => !/^pr-/.test(c));
+                classes.push(`pr-[${newStyles.paddingRight}]`);
+            }
+            if (newStyles.paddingBottom !== undefined) {
+                classes = classes.filter(c => !/^pb-/.test(c));
+                classes.push(`pb-[${newStyles.paddingBottom}]`);
+            }
+            if (newStyles.paddingLeft !== undefined) {
+                classes = classes.filter(c => !/^pl-/.test(c));
+                classes.push(`pl-[${newStyles.paddingLeft}]`);
+            }
+            if (newStyles.left !== undefined) {
+                classes = classes.filter(c => !/^left-/.test(c));
+                classes.push(`left-[${newStyles.left}]`);
+            }
+            if (newStyles.top !== undefined) {
+                classes = classes.filter(c => !/^top-/.test(c));
+                classes.push(`top-[${newStyles.top}]`);
+            }
+            if (newStyles.position === 'absolute') {
+                if (!classes.includes('absolute')) classes.push('absolute');
+            } else if (newStyles.position === 'relative') {
+                classes = classes.filter(c => c !== 'absolute');
+            }
+            if (newStyles.color !== undefined) {
+                classes = classes.filter(c => !/^text-\[.*\]$/.test(c) && !/^text-(slate|gray|white|black|red|green|blue|indigo|cyan|emerald|rose|amber)-?[0-9]*/.test(c));
+                classes.push(`text-[${newStyles.color}]`);
+            }
+            if (newStyles.backgroundColor !== undefined) {
+                classes = classes.filter(c => !/^bg-\[.*\]$/.test(c) && !/^bg-(slate|gray|white|black|red|green|blue|indigo|cyan|emerald|rose|amber)-?[0-9]*/.test(c));
+                classes.push(`bg-[${newStyles.backgroundColor}]`);
+            }
+            if (newStyles.fontSize !== undefined) {
+                classes = classes.filter(c => !/^text-\[.*\]$/.test(c) && !/^text-(xs|sm|base|lg|xl|[2-9]xl)$/.test(c));
+                classes.push(`text-[${newStyles.fontSize}]`);
+            }
+            if (newStyles.borderRadius !== undefined) {
+                classes = classes.filter(c => !/^rounded/.test(c));
+                classes.push(`rounded-[${newStyles.borderRadius}]`);
+            }
+            if (newStyles.opacity !== undefined) {
+                classes = classes.filter(c => !/^opacity-/.test(c));
+                classes.push(`opacity-[${newStyles.opacity}]`);
+            }
+
+            const newClassString = classes.join(' ');
+            if (origElemData?.className && code.includes(origElemData.className)) {
+                code = code.replace(origElemData.className, newClassString);
+            } else if (origElemData?.text && code.includes(origElemData.text)) {
+                const textIdx = code.indexOf(origElemData.text);
+                const tagStart = code.lastIndexOf('<', textIdx);
+                const tagEnd = code.indexOf('>', tagStart);
+                if (tagStart !== -1 && tagEnd !== -1 && tagEnd < textIdx) {
+                    const tagSnippet = code.slice(tagStart, tagEnd + 1);
+                    if (/className=["'{]/.test(tagSnippet)) {
+                        const updatedTag = tagSnippet.replace(/className=(["'{][^"'}]+["'}])/, `className="${newClassString}"`);
+                        code = code.slice(0, tagStart) + updatedTag + code.slice(tagEnd + 1);
+                    } else {
+                        const updatedTag = tagSnippet.replace(/>$/, ` className="${newClassString}">`);
+                        code = code.slice(0, tagStart) + updatedTag + code.slice(tagEnd + 1);
+                    }
+                }
+            }
+
+            setFileContents(prev => ({ ...prev, [targetPath]: code }));
+            if (activeFile?.path === targetPath) {
+                setFileContent(code);
+            }
+            setUnsaved(true);
+            triggerVisualAutoSave(targetPath, code);
+
+            setSelectedElement(prev => ({
+                ...prev,
+                className: newClassString,
+                styles: merged
+            }));
+            setOrigElemData(prev => ({
+                ...prev,
+                className: newClassString,
+                styles: merged
+            }));
+            setCustomClassInput(newClassString);
+        }
+    }, [selectedElement, origElemData, activeFile, fileContents, pushHistorySnapshot, triggerVisualAutoSave]);
+
+    const applyDirectStyle = (prop, val) => {
+        if (!selectedElement) return;
+        iframeRef.current?.contentWindow?.postMessage({
+            type: 'GENWEB_APPLY_STYLE',
+            gwId: selectedElement.gwId,
+            styles: { [prop]: val }
+        }, '*');
+        setSelectedElement(prev => prev ? ({
+            ...prev,
+            styles: { ...prev.styles, [prop]: val }
+        }) : null);
+        syncStylesToSource({ [prop]: val });
+    };
 
     const updateSelectedElementText = (newText) => {
         if (!selectedElement) return;
@@ -1291,6 +2196,23 @@ export default function Workspace() {
                 setCustomClassInput(e.data.data.className || '');
             }
 
+            if (e.data.type === 'GENWEB_ELEMENT_MOVED') {
+                const { gwId, dx, dy, mode, styles } = e.data.data;
+                setSelectedElement(prev => prev ? ({ ...prev, styles: { ...prev.styles, ...styles } }) : null);
+                syncStylesToSource(styles);
+            }
+
+            if (e.data.type === 'GENWEB_ELEMENT_RESIZED') {
+                const { gwId, width, height, styles } = e.data.data;
+                setSelectedElement(prev => prev ? ({ ...prev, styles: { ...prev.styles, ...styles } }) : null);
+                syncStylesToSource(styles);
+            }
+
+            if (e.data.type === 'GENWEB_TEXT_EDITED') {
+                const { gwId, text } = e.data.data;
+                updateSelectedElementText(text);
+            }
+
             // Preview Shield: Safe Internal Navigation
             if (e.data.type === 'GENWEB_PREVIEW_NAVIGATE') {
                 const targetPage = e.data.href;
@@ -1315,7 +2237,7 @@ export default function Workspace() {
 
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);
-    }, [isInspectorActive, files]);
+    }, [isInspectorActive, files, syncStylesToSource]);
 
     useEffect(() => {
         iframeRef.current?.contentWindow?.postMessage({
@@ -1498,6 +2420,8 @@ export default function Workspace() {
                                     setFileContent(newMap[best.path] || best.content || '');
                                     setOpenTabs(prev => prev.includes(best.path) ? prev : [...prev, best.path]);
                                 }
+                                const updatedBundled = bundlePreviewHtml({ ...fileContents, ...newMap }, project?.framework);
+                                setPreviewSrcDoc(updatedBundled);
                             }
                         } else if (eventType === 'error') {
                             throw new Error(eventPayload.message || 'Generation encountered an error');
@@ -2284,11 +3208,28 @@ export default function Workspace() {
                                             <RotateCw className="w-2.5 h-2.5" /> Refresh
                                         </button>
                                     </div>
+                                    <div className="p-2 border-b border-white/[0.06] flex items-center gap-1.5 bg-black/20">
+                                        <Search className="w-3 h-3 text-slate-500 shrink-0 ml-1" />
+                                        <input
+                                            type="text"
+                                            value={layerSearchQuery}
+                                            onChange={e => setLayerSearchQuery(e.target.value)}
+                                            placeholder="Search layers..."
+                                            className="w-full bg-transparent text-[11px] text-white placeholder-slate-500 outline-none"
+                                        />
+                                        {layerSearchQuery && (
+                                            <button onClick={() => setLayerSearchQuery('')} className="p-0.5 text-slate-500 hover:text-white">
+                                                <X className="w-3 h-3" />
+                                            </button>
+                                        )}
+                                    </div>
                                     <div className="flex-1 overflow-y-auto p-2">
                                         {domTree ? (
                                             <LayerTreeNode
                                                 node={domTree}
                                                 selectedId={selectedElement?.gwId}
+                                                searchQuery={layerSearchQuery}
+                                                isLocked={lockedElements.has(domTree.gwId)}
                                                 onSelect={(gwId) => {
                                                     iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_SELECT_ELEMENT', gwId }, '*');
                                                 }}
@@ -2303,6 +3244,19 @@ export default function Workspace() {
                                                 }}
                                                 onToggleVisibility={(gwId) => {
                                                     iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_TOGGLE_VISIBILITY', gwId }, '*');
+                                                }}
+                                                onToggleLock={(gwId) => {
+                                                    setLockedElements(prev => {
+                                                        const next = new Set(prev);
+                                                        next.has(gwId) ? next.delete(gwId) : next.add(gwId);
+                                                        return next;
+                                                    });
+                                                }}
+                                                onMoveUp={(gwId) => {
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_REORDER_ELEMENT', gwId, direction: 'up' }, '*');
+                                                }}
+                                                onMoveDown={(gwId) => {
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_REORDER_ELEMENT', gwId, direction: 'down' }, '*');
                                                 }}
                                             />
                                         ) : (
@@ -2420,10 +3374,67 @@ export default function Workspace() {
                         <div className={`h-full flex flex-col overflow-hidden bg-[#05060a] ${viewMode === VIEW_MODE.SPLIT ? 'w-1/2' : 'w-full'}`}>
                             {/* Browser Mock Chrome Bar */}
                             <div className="h-10 border-b border-white/[0.08] bg-[#0c0e17] px-4 flex items-center justify-between shrink-0">
-                                <div className="flex items-center gap-1.5">
-                                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
-                                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
-                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                                <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
+                                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                                    </div>
+
+                                    {/* Zoom Controls */}
+                                    <div className="flex items-center gap-0.5 bg-white/[0.04] p-0.5 rounded-lg border border-white/[0.06] text-xs ml-2">
+                                        <button
+                                            onClick={() => setZoomLevel(z => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+                                            className="p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white"
+                                            title="Zoom Out"
+                                        >
+                                            <ZoomOut className="w-3 h-3" />
+                                        </button>
+                                        <button
+                                            onClick={() => setZoomLevel(1)}
+                                            className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold text-slate-300 hover:text-white hover:bg-white/10"
+                                            title="Reset Zoom (100%)"
+                                        >
+                                            {Math.round(zoomLevel * 100)}%
+                                        </button>
+                                        <button
+                                            onClick={() => setZoomLevel(z => Math.min(1.5, Number((z + 0.15).toFixed(2))))}
+                                            className="p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white"
+                                            title="Zoom In"
+                                        >
+                                            <ZoomIn className="w-3 h-3" />
+                                        </button>
+                                    </div>
+
+                                    {/* Positioning Mode Toggle (Flow vs Free) */}
+                                    {isInspectorActive && (
+                                        <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.06] text-[10px] ml-1">
+                                            <button
+                                                onClick={() => {
+                                                    setPositioningMode('flow');
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_SET_POSITIONING_MODE', mode: 'flow' }, '*');
+                                                }}
+                                                className={`px-2 py-0.5 rounded font-semibold transition-all ${
+                                                    positioningMode === 'flow' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                                                }`}
+                                                title="Responsive Flow (margins & flex)"
+                                            >
+                                                Flow
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    setPositioningMode('free');
+                                                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_SET_POSITIONING_MODE', mode: 'free' }, '*');
+                                                }}
+                                                className={`px-2 py-0.5 rounded font-semibold transition-all ${
+                                                    positioningMode === 'free' ? 'bg-purple-600 text-white' : 'text-slate-400 hover:text-white'
+                                                }`}
+                                                title="Free Placement (absolute coords)"
+                                            >
+                                                Free
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* URL Pill */}
@@ -2459,6 +3470,8 @@ export default function Workspace() {
                                     style={{
                                         width: VIEWPORT[viewport],
                                         height: viewport !== 'desktop' ? '94%' : '100%',
+                                        transform: `scale(${zoomLevel})`,
+                                        transformOrigin: 'top center',
                                         maxHeight: '100%',
                                         borderRadius: viewport !== 'desktop' ? '20px' : '8px',
                                         overflow: 'hidden',
@@ -2542,7 +3555,7 @@ export default function Workspace() {
                                             <iframe
                                                 ref={iframeRef}
                                                 key={previewKey}
-                                                srcDoc={bundledHtml}
+                                                srcDoc={previewSrcDoc || bundledHtml}
                                                 title="Website Live Preview"
                                                 className="w-full h-full border-none bg-[#08090d]"
                                                 sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
@@ -2572,10 +3585,10 @@ export default function Workspace() {
                         {isInspectorActive && selectedElement && (
                             <motion.aside
                                 initial={{ width: 0, opacity: 0 }}
-                                animate={{ width: 320, opacity: 1 }}
+                                animate={{ width: 350, opacity: 1 }}
                                 exit={{ width: 0, opacity: 0 }}
                                 transition={{ duration: 0.2 }}
-                                className="h-full border-l border-white/[0.08] bg-[#090b12] flex flex-col shrink-0 overflow-hidden z-20"
+                                className="h-full border-l border-white/[0.08] bg-[#090b12] flex flex-col shrink-0 overflow-hidden z-20 shadow-2xl"
                             >
                                 {/* Inspector Header */}
                                 <div className="h-12 px-3 border-b border-white/[0.08] flex items-center justify-between shrink-0 bg-white/[0.02]">
@@ -2583,7 +3596,7 @@ export default function Workspace() {
                                         <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 font-mono font-bold text-[11px] border border-indigo-500/30">
                                             &lt;{selectedElement.tagName}&gt;
                                         </span>
-                                        <span className="text-[11px] font-mono text-slate-400 truncate max-w-[130px]">
+                                        <span className="text-[11px] font-mono text-slate-400 truncate max-w-[140px]">
                                             {selectedElement.selector || 'element'}
                                         </span>
                                     </div>
@@ -2675,10 +3688,203 @@ export default function Workspace() {
                                     {/* 1. LAYOUT CONTROLS */}
                                     {activeInspectorTab === 'layout' && (
                                         <div className="space-y-4 text-xs">
+                                            {/* Positioning Mode */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Display Mode
-                                                </label>
+                                                <div className="flex items-center justify-between mb-1.5">
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Positioning Mode</label>
+                                                    <span className="text-[10px] text-indigo-400 font-mono font-semibold">{positioningMode.toUpperCase()}</span>
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-1.5 bg-white/[0.03] p-1 rounded-xl border border-white/10">
+                                                    <button
+                                                        onClick={() => {
+                                                            setPositioningMode('flow');
+                                                            applyDirectStyle('position', 'relative');
+                                                        }}
+                                                        className={`py-1.5 text-[11px] rounded-lg font-medium transition-all ${
+                                                            positioningMode === 'flow' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-white'
+                                                        }`}
+                                                    >
+                                                        🌊 Flow (Margins)
+                                                    </button>
+                                                    <button
+                                                        onClick={() => {
+                                                            setPositioningMode('free');
+                                                            applyDirectStyle('position', 'absolute');
+                                                        }}
+                                                        className={`py-1.5 text-[11px] rounded-lg font-medium transition-all ${
+                                                            positioningMode === 'free' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-white'
+                                                        }`}
+                                                    >
+                                                        📍 Free (Absolute)
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            {/* Coordinates / Offsets */}
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <div>
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
+                                                        {positioningMode === 'free' ? 'X (Left)' : 'Offset X (ml)'}
+                                                    </label>
+                                                    <div className="flex items-center rounded-xl bg-white/[0.04] border border-white/10 px-2.5 py-1">
+                                                        <input
+                                                            type="number"
+                                                            value={parseInt(positioningMode === 'free' ? (selectedElement.styles?.left || 0) : (selectedElement.styles?.marginLeft || 0)) || 0}
+                                                            onChange={e => {
+                                                                const val = `${e.target.value}px`;
+                                                                if (positioningMode === 'free') applyDirectStyle('left', val);
+                                                                else applyDirectStyle('marginLeft', val);
+                                                            }}
+                                                            className="w-full bg-transparent text-white font-mono text-xs outline-none"
+                                                        />
+                                                        <span className="text-[10px] text-slate-500 font-mono">px</span>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
+                                                        {positioningMode === 'free' ? 'Y (Top)' : 'Offset Y (mt)'}
+                                                    </label>
+                                                    <div className="flex items-center rounded-xl bg-white/[0.04] border border-white/10 px-2.5 py-1">
+                                                        <input
+                                                            type="number"
+                                                            value={parseInt(positioningMode === 'free' ? (selectedElement.styles?.top || 0) : (selectedElement.styles?.marginTop || 0)) || 0}
+                                                            onChange={e => {
+                                                                const val = `${e.target.value}px`;
+                                                                if (positioningMode === 'free') applyDirectStyle('top', val);
+                                                                else applyDirectStyle('marginTop', val);
+                                                            }}
+                                                            className="w-full bg-transparent text-white font-mono text-xs outline-none"
+                                                        />
+                                                        <span className="text-[10px] text-slate-500 font-mono">px</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Dimensions */}
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Width & Height</label>
+                                                <div className="grid grid-cols-2 gap-2 mb-1.5">
+                                                    <div className="flex items-center rounded-xl bg-white/[0.04] border border-white/10 px-2.5 py-1">
+                                                        <span className="text-[10px] text-slate-500 font-mono mr-1.5">W</span>
+                                                        <input
+                                                            type="text"
+                                                            value={selectedElement.styles?.width || 'auto'}
+                                                            onChange={e => applyDirectStyle('width', e.target.value)}
+                                                            placeholder="auto, 100%, 320px"
+                                                            className="w-full bg-transparent text-white font-mono text-xs outline-none"
+                                                        />
+                                                    </div>
+                                                    <div className="flex items-center rounded-xl bg-white/[0.04] border border-white/10 px-2.5 py-1">
+                                                        <span className="text-[10px] text-slate-500 font-mono mr-1.5">H</span>
+                                                        <input
+                                                            type="text"
+                                                            value={selectedElement.styles?.height || 'auto'}
+                                                            onChange={e => applyDirectStyle('height', e.target.value)}
+                                                            placeholder="auto, 100%, 80px"
+                                                            className="w-full bg-transparent text-white font-mono text-xs outline-none"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-1">
+                                                    {['auto', '100%', '320px', '480px', 'w-full'].map(w => (
+                                                        <button
+                                                            key={w}
+                                                            onClick={() => applyDirectStyle('width', w === 'w-full' ? '100%' : w)}
+                                                            className="flex-1 py-1 rounded-lg bg-white/[0.03] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300 truncate"
+                                                        >
+                                                            {w}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            {/* Visual Interactive Box Model Diagram */}
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Box Model (Margin & Padding)</label>
+                                                <div className="relative rounded-xl border border-amber-500/30 bg-amber-500/[0.04] p-3 text-center">
+                                                    <span className="absolute top-1 left-2 text-[9px] font-mono font-bold uppercase tracking-widest text-amber-400/70">Margin</span>
+                                                    {/* Margin Top */}
+                                                    <input
+                                                        type="number"
+                                                        value={parseInt(selectedElement.styles?.marginTop || 0) || 0}
+                                                        onChange={e => applyDirectStyle('marginTop', `${e.target.value}px`)}
+                                                        className="w-12 mx-auto text-center bg-white/[0.06] border border-amber-500/30 rounded text-[11px] font-mono text-amber-200 outline-none"
+                                                        title="Margin Top"
+                                                    />
+                                                    <div className="flex items-center justify-between my-2">
+                                                        {/* Margin Left */}
+                                                        <input
+                                                            type="number"
+                                                            value={parseInt(selectedElement.styles?.marginLeft || 0) || 0}
+                                                            onChange={e => applyDirectStyle('marginLeft', `${e.target.value}px`)}
+                                                            className="w-10 text-center bg-white/[0.06] border border-amber-500/30 rounded text-[11px] font-mono text-amber-200 outline-none"
+                                                            title="Margin Left"
+                                                        />
+                                                        {/* Inner Padding Box */}
+                                                        <div className="relative flex-1 mx-2 rounded-lg border border-cyan-500/30 bg-cyan-500/[0.06] p-2 text-center">
+                                                            <span className="absolute top-0.5 left-1.5 text-[8px] font-mono font-bold uppercase tracking-widest text-cyan-400/70">Padding</span>
+                                                            {/* Padding Top */}
+                                                            <input
+                                                                type="number"
+                                                                value={parseInt(selectedElement.styles?.paddingTop || 0) || 0}
+                                                                onChange={e => applyDirectStyle('paddingTop', `${e.target.value}px`)}
+                                                                className="w-10 mx-auto text-center bg-white/[0.06] border border-cyan-500/30 rounded text-[10px] font-mono text-cyan-200 outline-none"
+                                                                title="Padding Top"
+                                                            />
+                                                            <div className="flex items-center justify-between my-1">
+                                                                {/* Padding Left */}
+                                                                <input
+                                                                    type="number"
+                                                                    value={parseInt(selectedElement.styles?.paddingLeft || 0) || 0}
+                                                                    onChange={e => applyDirectStyle('paddingLeft', `${e.target.value}px`)}
+                                                                    className="w-9 text-center bg-white/[0.06] border border-cyan-500/30 rounded text-[10px] font-mono text-cyan-200 outline-none"
+                                                                    title="Padding Left"
+                                                                />
+                                                                {/* Center Tag / Dimensions */}
+                                                                <div className="px-2 py-0.5 rounded bg-white/10 text-[9px] font-mono text-slate-300">
+                                                                    {selectedElement.tagName}
+                                                                </div>
+                                                                {/* Padding Right */}
+                                                                <input
+                                                                    type="number"
+                                                                    value={parseInt(selectedElement.styles?.paddingRight || 0) || 0}
+                                                                    onChange={e => applyDirectStyle('paddingRight', `${e.target.value}px`)}
+                                                                    className="w-9 text-center bg-white/[0.06] border border-cyan-500/30 rounded text-[10px] font-mono text-cyan-200 outline-none"
+                                                                    title="Padding Right"
+                                                                />
+                                                            </div>
+                                                            {/* Padding Bottom */}
+                                                            <input
+                                                                type="number"
+                                                                value={parseInt(selectedElement.styles?.paddingBottom || 0) || 0}
+                                                                onChange={e => applyDirectStyle('paddingBottom', `${e.target.value}px`)}
+                                                                className="w-10 mx-auto text-center bg-white/[0.06] border border-cyan-500/30 rounded text-[10px] font-mono text-cyan-200 outline-none"
+                                                                title="Padding Bottom"
+                                                            />
+                                                        </div>
+                                                        {/* Margin Right */}
+                                                        <input
+                                                            type="number"
+                                                            value={parseInt(selectedElement.styles?.marginRight || 0) || 0}
+                                                            onChange={e => applyDirectStyle('marginRight', `${e.target.value}px`)}
+                                                            className="w-10 text-center bg-white/[0.06] border border-amber-500/30 rounded text-[11px] font-mono text-amber-200 outline-none"
+                                                            title="Margin Right"
+                                                        />
+                                                    </div>
+                                                    {/* Margin Bottom */}
+                                                    <input
+                                                        type="number"
+                                                        value={parseInt(selectedElement.styles?.marginBottom || 0) || 0}
+                                                        onChange={e => applyDirectStyle('marginBottom', `${e.target.value}px`)}
+                                                        className="w-12 mx-auto text-center bg-white/[0.06] border border-amber-500/30 rounded text-[11px] font-mono text-amber-200 outline-none"
+                                                        title="Margin Bottom"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Display Mode */}
+                                            <div>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Display Mode</label>
                                                 <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10">
                                                     {['flex', 'grid', 'block', 'hidden'].map(d => (
                                                         <button
@@ -2692,72 +3898,75 @@ export default function Workspace() {
                                                 </div>
                                             </div>
 
+                                            {/* Direction & Wrap */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Flex Direction & Alignment
-                                                </label>
-                                                <div className="grid grid-cols-2 gap-2">
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Direction & Wrap</label>
+                                                <div className="grid grid-cols-4 gap-1">
                                                     <button
                                                         onClick={() => applyTailwindStyle(/^flex-(row|col)/, 'flex-row')}
-                                                        className="py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                                        className="py-1 text-[10px] rounded-lg bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
                                                     >
                                                         Row ➡️
                                                     </button>
                                                     <button
                                                         onClick={() => applyTailwindStyle(/^flex-(row|col)/, 'flex-col')}
-                                                        className="py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                                        className="py-1 text-[10px] rounded-lg bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
                                                     >
-                                                        Column ⬇️
+                                                        Col ⬇️
+                                                    </button>
+                                                    <button
+                                                        onClick={() => applyTailwindStyle(/^flex-(wrap|nowrap)/, 'flex-wrap')}
+                                                        className="py-1 text-[10px] rounded-lg bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                                    >
+                                                        Wrap
+                                                    </button>
+                                                    <button
+                                                        onClick={() => applyTailwindStyle(/^flex-(wrap|nowrap)/, 'flex-nowrap')}
+                                                        className="py-1 text-[10px] rounded-lg bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                                    >
+                                                        No-Wrap
                                                     </button>
                                                 </div>
                                             </div>
 
+                                            {/* Justify & Align */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Justify Content
-                                                </label>
-                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10 text-[10px]">
-                                                    {['start', 'center', 'between', 'end'].map(j => (
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Justify & Align</label>
+                                                <div className="grid grid-cols-5 gap-1 mb-1 bg-white/[0.03] p-1 rounded-xl border border-white/10 text-[10px]">
+                                                    {['start', 'center', 'end', 'between', 'around'].map(j => (
                                                         <button
                                                             key={j}
                                                             onClick={() => applyTailwindStyle(/^justify-(start|center|between|end|around)/, `justify-${j}`)}
-                                                            className="py-1 rounded-lg capitalize text-slate-300 hover:text-white hover:bg-white/10"
+                                                            className="py-1 rounded-lg capitalize text-slate-300 hover:text-white hover:bg-white/10 truncate"
                                                         >
                                                             {j}
                                                         </button>
                                                     ))}
                                                 </div>
-                                            </div>
-
-                                            <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Padding Presets
-                                                </label>
-                                                <div className="grid grid-cols-4 gap-1.5">
-                                                    {['p-2', 'p-4', 'p-6', 'p-8', 'px-4 py-2', 'px-6 py-3', 'py-12', 'p-0'].map(p => (
+                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10 text-[10px]">
+                                                    {['start', 'center', 'end', 'stretch'].map(a => (
                                                         <button
-                                                            key={p}
-                                                            onClick={() => applyTailwindStyle(/^p[x-z]?-/, p)}
-                                                            className="py-1 px-1.5 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300 truncate"
+                                                            key={a}
+                                                            onClick={() => applyTailwindStyle(/^items-(start|center|end|stretch)/, `items-${a}`)}
+                                                            className="py-1 rounded-lg capitalize text-slate-300 hover:text-white hover:bg-white/10 truncate"
                                                         >
-                                                            {p}
+                                                            {a}
                                                         </button>
                                                     ))}
                                                 </div>
                                             </div>
 
+                                            {/* Gap Spacing */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Width Constraints
-                                                </label>
-                                                <div className="grid grid-cols-3 gap-1.5">
-                                                    {['w-full', 'w-auto', 'max-w-md', 'max-w-3xl', 'max-w-7xl', 'mx-auto'].map(w => (
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Gap Spacing</label>
+                                                <div className="grid grid-cols-6 gap-1">
+                                                    {['gap-0', 'gap-2', 'gap-4', 'gap-6', 'gap-8', 'gap-12'].map(g => (
                                                         <button
-                                                            key={w}
-                                                            onClick={() => applyTailwindStyle(/^(w-|max-w-|mx-auto)/, w)}
-                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300 truncate"
+                                                            key={g}
+                                                            onClick={() => applyTailwindStyle(/^gap-/, g)}
+                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300"
                                                         >
-                                                            {w}
+                                                            {g.replace('gap-', '')}
                                                         </button>
                                                     ))}
                                                 </div>
@@ -2783,33 +3992,42 @@ export default function Workspace() {
                                                 </div>
                                             )}
 
+                                            {/* Font Size */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Font Size
-                                                </label>
-                                                <div className="grid grid-cols-4 gap-1.5">
-                                                    {['text-xs', 'text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl', 'text-4xl', 'text-6xl'].map(s => (
+                                                <div className="flex items-center justify-between mb-1.5">
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Font Size</label>
+                                                    <span className="text-[10px] font-mono text-indigo-300">{selectedElement.styles?.fontSize || '16px'}</span>
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min="10"
+                                                    max="80"
+                                                    value={parseInt(selectedElement.styles?.fontSize) || 16}
+                                                    onChange={e => applyDirectStyle('fontSize', `${e.target.value}px`)}
+                                                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500 mb-2"
+                                                />
+                                                <div className="grid grid-cols-5 gap-1">
+                                                    {[12, 14, 16, 18, 20, 24, 32, 40, 48, 64].map(size => (
                                                         <button
-                                                            key={s}
-                                                            onClick={() => applyTailwindStyle(/^text-(xs|sm|base|lg|xl|[2-9]xl)/, s)}
+                                                            key={size}
+                                                            onClick={() => applyDirectStyle('fontSize', `${size}px`)}
                                                             className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300"
                                                         >
-                                                            {s.replace('text-', '')}
+                                                            {size}px
                                                         </button>
                                                     ))}
                                                 </div>
                                             </div>
 
+                                            {/* Font Weight */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Font Weight
-                                                </label>
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Font Weight</label>
                                                 <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10">
                                                     {[
                                                         { label: 'Normal', cls: 'font-normal' },
                                                         { label: 'Medium', cls: 'font-medium' },
-                                                        { label: 'Bold', cls: 'font-bold' },
-                                                        { label: 'Black', cls: 'font-black' }
+                                                        { label: 'Semibold', cls: 'font-semibold' },
+                                                        { label: 'Bold', cls: 'font-bold' }
                                                     ].map(w => (
                                                         <button
                                                             key={w.label}
@@ -2822,42 +4040,66 @@ export default function Workspace() {
                                                 </div>
                                             </div>
 
+                                            {/* Text Color */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Text Color
-                                                </label>
+                                                <div className="flex items-center justify-between mb-1.5">
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Text Color</label>
+                                                    <input
+                                                        type="color"
+                                                        value={selectedElement.styles?.color?.startsWith('#') ? selectedElement.styles.color : '#ffffff'}
+                                                        onChange={e => applyDirectStyle('color', e.target.value)}
+                                                        className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+                                                        title="Choose custom color"
+                                                    />
+                                                </div>
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     {[
-                                                        { label: 'White', cls: 'text-white', color: 'bg-white' },
-                                                        { label: 'Slate', cls: 'text-slate-300', color: 'bg-slate-400' },
-                                                        { label: 'Cyan', cls: 'text-cyan-400', color: 'bg-cyan-400' },
-                                                        { label: 'Indigo', cls: 'text-indigo-400', color: 'bg-indigo-400' },
-                                                        { label: 'Emerald', cls: 'text-emerald-400', color: 'bg-emerald-400' },
-                                                        { label: 'Rose', cls: 'text-rose-400', color: 'bg-rose-400' },
-                                                        { label: 'Amber', cls: 'text-amber-400', color: 'bg-amber-400' }
+                                                        { label: 'White', color: '#ffffff' },
+                                                        { label: 'Slate', color: '#94a3b8' },
+                                                        { label: 'Cyan', color: '#22d3ee' },
+                                                        { label: 'Indigo', color: '#818cf8' },
+                                                        { label: 'Emerald', color: '#34d399' },
+                                                        { label: 'Rose', color: '#fb7185' },
+                                                        { label: 'Amber', color: '#fbbf24' }
                                                     ].map(t => (
                                                         <button
                                                             key={t.label}
-                                                            onClick={() => applyTailwindStyle(/^text-(white|slate|indigo|cyan|emerald|rose|amber|gray)-?[0-9]*/, t.cls)}
+                                                            onClick={() => applyDirectStyle('color', t.color)}
+                                                            style={{ backgroundColor: t.color }}
                                                             title={t.label}
-                                                            className={`w-6 h-6 rounded-lg ${t.color} hover:scale-110 active:scale-95 transition-all shadow-sm`}
+                                                            className="w-6 h-6 rounded-lg hover:scale-110 active:scale-95 transition-all shadow-sm border border-white/20"
                                                         />
                                                     ))}
                                                 </div>
                                             </div>
 
+                                            {/* Alignment & Transform */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Alignment & Transform
-                                                </label>
-                                                <div className="grid grid-cols-3 gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10">
-                                                    {['left', 'center', 'right'].map(align => (
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Alignment & Transform</label>
+                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10 mb-2">
+                                                    {['left', 'center', 'right', 'justify'].map(align => (
                                                         <button
                                                             key={align}
-                                                            onClick={() => applyTailwindStyle(/^text-(left|center|right)/, `text-${align}`)}
-                                                            className="py-1 text-[11px] rounded-lg capitalize font-medium text-slate-300 hover:text-white hover:bg-white/10"
+                                                            onClick={() => applyTailwindStyle(/^text-(left|center|right|justify)/, `text-${align}`)}
+                                                            className="py-1 text-[10px] rounded-lg capitalize font-medium text-slate-300 hover:text-white hover:bg-white/10"
                                                         >
                                                             {align}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <div className="grid grid-cols-4 gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10">
+                                                    {[
+                                                        { label: 'None', cls: 'normal-case' },
+                                                        { label: 'UPPER', cls: 'uppercase' },
+                                                        { label: 'lower', cls: 'lowercase' },
+                                                        { label: 'Capital', cls: 'capitalize' }
+                                                    ].map(tr => (
+                                                        <button
+                                                            key={tr.label}
+                                                            onClick={() => applyTailwindStyle(/^(normal-case|uppercase|lowercase|capitalize)/, tr.cls)}
+                                                            className="py-1 text-[10px] rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+                                                        >
+                                                            {tr.label}
                                                         </button>
                                                     ))}
                                                 </div>
@@ -2868,37 +4110,87 @@ export default function Workspace() {
                                     {/* 3. APPEARANCE & DESIGN CONTROLS */}
                                     {activeInspectorTab === 'appearance' && (
                                         <div className="space-y-4 text-xs">
+                                            {/* Background Color & Gradients */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Background Color & Gradients
-                                                </label>
-                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                <div className="flex items-center justify-between mb-1.5">
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Background Color</label>
+                                                    <input
+                                                        type="color"
+                                                        value={selectedElement.styles?.backgroundColor?.startsWith('#') ? selectedElement.styles.backgroundColor : '#111827'}
+                                                        onChange={e => applyDirectStyle('backgroundColor', e.target.value)}
+                                                        className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+                                                        title="Choose custom background"
+                                                    />
+                                                </div>
+                                                <div className="flex items-center gap-1.5 flex-wrap mb-2">
                                                     {[
-                                                        { label: 'None', cls: 'bg-transparent', color: 'border border-dashed border-white/30' },
-                                                        { label: 'Obsidian', cls: 'bg-[#07090e]', color: 'bg-[#07090e] border border-white/20' },
-                                                        { label: 'Dark Navy', cls: 'bg-[#0e1324]', color: 'bg-[#0e1324]' },
-                                                        { label: 'Indigo', cls: 'bg-indigo-600', color: 'bg-indigo-600' },
-                                                        { label: 'Cyan', cls: 'bg-cyan-500', color: 'bg-cyan-500' },
-                                                        { label: 'Emerald', cls: 'bg-emerald-600', color: 'bg-emerald-600' },
-                                                        { label: 'Rose', cls: 'bg-rose-600', color: 'bg-rose-600' },
-                                                        { label: 'Amber', cls: 'bg-amber-600', color: 'bg-amber-600' },
-                                                        { label: 'Cyan-Indigo', cls: 'bg-gradient-to-r from-cyan-500 to-indigo-600', color: 'bg-gradient-to-r from-cyan-500 to-indigo-600' },
-                                                        { label: 'Indigo-Pink', cls: 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500', color: 'bg-gradient-to-r from-indigo-500 to-pink-500' }
+                                                        { label: 'Transparent', color: 'transparent', cls: 'border border-dashed border-white/30' },
+                                                        { label: 'Obsidian', color: '#090b14', cls: 'bg-[#090b14] border border-white/20' },
+                                                        { label: 'Navy', color: '#0f172a', cls: 'bg-[#0f172a]' },
+                                                        { label: 'Indigo', color: '#4f46e5', cls: 'bg-indigo-600' },
+                                                        { label: 'Cyan', color: '#06b6d4', cls: 'bg-cyan-500' },
+                                                        { label: 'Emerald', color: '#059669', cls: 'bg-emerald-600' },
+                                                        { label: 'Rose', color: '#e11d48', cls: 'bg-rose-600' },
+                                                        { label: 'Amber', color: '#d97706', cls: 'bg-amber-600' }
                                                     ].map(b => (
                                                         <button
                                                             key={b.label}
-                                                            onClick={() => applyTailwindStyle(/^(bg-|from-|to-|via-)/, b.cls)}
+                                                            onClick={() => applyDirectStyle('backgroundColor', b.color)}
                                                             title={b.label}
-                                                            className={`w-6 h-6 rounded-lg ${b.color} hover:scale-110 active:scale-95 transition-all shadow-sm`}
+                                                            className={`w-6 h-6 rounded-lg ${b.cls || ''} hover:scale-110 active:scale-95 transition-all shadow-sm`}
+                                                            style={b.color.startsWith('#') ? { backgroundColor: b.color } : {}}
                                                         />
+                                                    ))}
+                                                </div>
+                                                <label className="text-[9px] font-mono text-slate-500 mb-1 block">Gradient Presets</label>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    {[
+                                                        { label: 'Cyan → Indigo', cls: 'bg-gradient-to-r from-cyan-500 to-indigo-600' },
+                                                        { label: 'Indigo → Pink', cls: 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500' },
+                                                        { label: 'Emerald → Cyan', cls: 'bg-gradient-to-r from-emerald-500 to-teal-600' },
+                                                        { label: 'Amber → Rose', cls: 'bg-gradient-to-r from-amber-500 to-rose-600' }
+                                                    ].map(g => (
+                                                        <button
+                                                            key={g.label}
+                                                            onClick={() => applyTailwindStyle(/^(bg-|from-|to-|via-)/, g.cls)}
+                                                            className={`py-1.5 px-2 rounded-lg ${g.cls} text-[10px] font-semibold text-white truncate shadow-sm`}
+                                                        >
+                                                            {g.label}
+                                                        </button>
                                                     ))}
                                                 </div>
                                             </div>
 
+                                            {/* Opacity */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Border Width & Radii
-                                                </label>
+                                                <div className="flex items-center justify-between mb-1.5">
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Opacity</label>
+                                                    <span className="text-[10px] font-mono text-indigo-300">
+                                                        {Math.round((parseFloat(selectedElement.styles?.opacity) || 1) * 100)}%
+                                                    </span>
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min="0"
+                                                    max="100"
+                                                    value={Math.round((parseFloat(selectedElement.styles?.opacity) || 1) * 100)}
+                                                    onChange={e => applyDirectStyle('opacity', (parseInt(e.target.value) / 100).toString())}
+                                                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                                                />
+                                            </div>
+
+                                            {/* Border & Corner Radius */}
+                                            <div>
+                                                <div className="flex items-center justify-between mb-1.5">
+                                                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Border Width & Color</label>
+                                                    <input
+                                                        type="color"
+                                                        value="#38bdf8"
+                                                        onChange={e => applyDirectStyle('borderColor', e.target.value)}
+                                                        className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+                                                        title="Border Color"
+                                                    />
+                                                </div>
                                                 <div className="grid grid-cols-4 gap-1.5 mb-2">
                                                     {[
                                                         { label: 'None', cls: 'border-0' },
@@ -2916,17 +4208,18 @@ export default function Workspace() {
                                                     ))}
                                                 </div>
 
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Corner Radius</label>
                                                 <div className="grid grid-cols-4 gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/10">
                                                     {[
-                                                        { label: 'Sharp', cls: 'rounded-none' },
-                                                        { label: 'MD', cls: 'rounded-xl' },
-                                                        { label: '2XL', cls: 'rounded-3xl' },
-                                                        { label: 'Pill', cls: 'rounded-full' }
+                                                        { label: 'Sharp', val: '0px' },
+                                                        { label: 'SM', val: '8px' },
+                                                        { label: 'LG', val: '16px' },
+                                                        { label: 'Pill', val: '9999px' }
                                                     ].map(r => (
                                                         <button
                                                             key={r.label}
-                                                            onClick={() => applyTailwindStyle(/^rounded(-[a-z0-9]+)?$/, r.cls)}
-                                                            className="py-1 text-[10px] rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+                                                            onClick={() => applyDirectStyle('borderRadius', r.val)}
+                                                            className="py-1 text-[10px] rounded-lg text-slate-300 hover:text-white hover:bg-white/10 font-mono"
                                                         >
                                                             {r.label}
                                                         </button>
@@ -2934,14 +4227,13 @@ export default function Workspace() {
                                                 </div>
                                             </div>
 
+                                            {/* Shadows & Glows */}
                                             <div>
-                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Shadow & Glow
-                                                </label>
-                                                <div className="grid grid-cols-3 gap-1.5">
+                                                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">Shadow & Glow</label>
+                                                <div className="grid grid-cols-2 gap-1.5 mb-2">
                                                     {[
                                                         { label: 'None', cls: 'shadow-none' },
-                                                        { label: 'Elevated', cls: 'shadow-2xl' },
+                                                        { label: 'Elevated 2XL', cls: 'shadow-2xl' },
                                                         { label: 'Cyan Glow', cls: 'shadow-xl shadow-cyan-500/25' },
                                                         { label: 'Purple Glow', cls: 'shadow-xl shadow-indigo-500/25' }
                                                     ].map(s => (
@@ -2954,6 +4246,14 @@ export default function Workspace() {
                                                         </button>
                                                     ))}
                                                 </div>
+
+                                                <button
+                                                    onClick={() => applyTailwindStyle(/^(backdrop-blur|bg-|border)/, 'backdrop-blur-md bg-white/10 border border-white/20 shadow-xl')}
+                                                    className="w-full py-1.5 rounded-xl bg-gradient-to-r from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 text-indigo-200 text-[10px] font-semibold hover:from-indigo-500/30 hover:to-purple-500/30 transition-all flex items-center justify-center gap-1.5"
+                                                >
+                                                    <Sparkles className="w-3 h-3 text-cyan-400" />
+                                                    <span>Apply Glassmorphism Card Style</span>
+                                                </button>
                                             </div>
                                         </div>
                                     )}
@@ -3001,9 +4301,9 @@ export default function Workspace() {
 
                                             <div>
                                                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Object Fit
+                                                    Object Fit & Aspect Ratio
                                                 </label>
-                                                <div className="grid grid-cols-2 gap-2">
+                                                <div className="grid grid-cols-2 gap-2 mb-2">
                                                     <button
                                                         onClick={() => applyTailwindStyle(/^object-(cover|contain)/, 'object-cover')}
                                                         className="py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 hover:text-white"
@@ -3016,6 +4316,22 @@ export default function Workspace() {
                                                     >
                                                         Contain (Scale)
                                                     </button>
+                                                </div>
+                                                <div className="grid grid-cols-4 gap-1">
+                                                    {[
+                                                        { label: 'Auto', cls: 'aspect-auto' },
+                                                        { label: '1:1', cls: 'aspect-square' },
+                                                        { label: '16:9', cls: 'aspect-video' },
+                                                        { label: '4:5', cls: 'aspect-[4/5]' }
+                                                    ].map(ar => (
+                                                        <button
+                                                            key={ar.label}
+                                                            onClick={() => applyTailwindStyle(/^aspect-/, ar.cls)}
+                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-slate-300"
+                                                        >
+                                                            {ar.label}
+                                                        </button>
+                                                    ))}
                                                 </div>
                                             </div>
                                         </div>
@@ -3039,14 +4355,14 @@ export default function Workspace() {
 
                                             <div>
                                                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 block">
-                                                    Quick Anchors
+                                                    Quick Page Anchors
                                                 </label>
                                                 <div className="grid grid-cols-3 gap-1.5">
-                                                    {['#features', '#pricing', '#about', '#contact', '#testimonials'].map(a => (
+                                                    {['#features', '#pricing', '#about', '#contact', '#testimonials', '#hero'].map(a => (
                                                         <button
                                                             key={a}
                                                             onClick={() => updateSelectedElementAttribute('href', a)}
-                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-cyan-300"
+                                                            className="py-1 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[10px] font-mono text-cyan-300 truncate"
                                                         >
                                                             {a}
                                                         </button>

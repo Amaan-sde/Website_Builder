@@ -41,6 +41,19 @@ const userSchema = new mongoose.Schema({
     generationResetAt: {
         type: Date,
         default: () => new Date()
+    },
+    lastPaymentId: {
+        type: String,
+        default: ''
+    },
+    lastOrderId: {
+        type: String,
+        default: ''
+    },
+    billingCycle: {
+        type: String,
+        enum: ['monthly', 'annual'],
+        default: 'monthly'
     }
 }, { timestamps: true });
 

@@ -72,11 +72,27 @@ const bundleWebsite = (files, framework) => {
         let c = fileMap[p] || '';
         c = c.replace(/import\s+React(?:\s*,\s*\{[^}]*\})?\s+from\s+['"][^'"]+['"];?/g, '');
         c = c.replace(/import\s+\{[^}]*\}\s+from\s+['"](?:react|react-dom|react-dom\/client)['"];?/g, '');
-        c = c.replace(/import\s*\{([^}]+)\}\s*from\s*['"][^'"]*lucide-react['"];?/g, 'const { $1 } = window.LucideProxy;');
-        c = c.replace(/import\s+([A-Za-z0-9_]+)\s+from\s*['"][^'"]*lucide-react['"];?/g, 'const $1 = window.LucideProxy.$1;');
+        c = c.replace(/import\s*\*\s*as\s+([A-Za-z0-9_]+)\s+from\s*['"][^'"]*lucide-react['"];?/g, 'var $1 = window.LucideProxy;');
+        c = c.replace(/import\s*\{([^}]+)\}\s*from\s*['"][^'"]*lucide-react['"];?/g, (_, imports) => {
+            return imports.split(',').map(s => s.trim()).filter(Boolean).map(part => {
+                const asMatch = part.match(/^([A-Za-z0-9_]+)\s+(?:as|:)\s+([A-Za-z0-9_]+)$/);
+                if (asMatch) return `var ${asMatch[2]} = window.LucideProxy['${asMatch[1]}'];`;
+                if (/^[A-Za-z0-9_]+$/.test(part)) return `var ${part} = window.LucideProxy['${part}'];`;
+                return '';
+            }).filter(Boolean).join(' ');
+        });
+        c = c.replace(/(?:const|let|var)\s*\{([^}]+)\}\s*=\s*window\.LucideProxy;?/g, (_, imports) => {
+            return imports.split(',').map(s => s.trim()).filter(Boolean).map(part => {
+                const asMatch = part.match(/^([A-Za-z0-9_]+)\s+(?:as|:)\s+([A-Za-z0-9_]+)$/);
+                if (asMatch) return `var ${asMatch[2]} = window.LucideProxy['${asMatch[1]}'];`;
+                if (/^[A-Za-z0-9_]+$/.test(part)) return `var ${part} = window.LucideProxy['${part}'];`;
+                return '';
+            }).filter(Boolean).join(' ');
+        });
+        c = c.replace(/import\s+([A-Za-z0-9_]+)\s+from\s*['"][^'"]*lucide-react['"];?/g, 'var $1 = window.LucideProxy.$1;');
         c = c.replace(/import\s+[^;]+from\s+['"][^'"]*lucide-react['"];?/g, '');
         c = c.replace(/import\s+[^;]+from\s+['"][^'"]*(?:framer-motion|motion\/react)['"];?/g, '');
-        c = c.replace(/import\s+['"][^'"]+\.css['"];?/g, '');
+        c = c.replace(/import\s+['"][^'"]+['"];?/g, '');
         c = c.replace(/import\s+[\w\s{},*]+\s+from\s+['"][^'"]+['"];?/g, '');
         c = c.replace(/export\s+default\s+function\s+([A-Za-z0-9_]+)/g, 'function $1');
         c = c.replace(/export\s+default\s+function\s*\(/g, 'function App(');

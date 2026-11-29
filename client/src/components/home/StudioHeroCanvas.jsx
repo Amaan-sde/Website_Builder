@@ -7,17 +7,18 @@ import { CharacterStudioScene } from './CharacterStudioScene';
 
 /**
  * 6 Cinematic Shots across normalized movie timeline [0..1]
- * Framed ~12-15% further back so the complete workstation, both monitors,
- * character, and surrounding developer room fit comfortably in view with natural breathing space.
+ * Starting shot (t=0.00) matches the user's exact chosen framing from their screenshot:
+ * pos: [-0.32, 0.52, -0.68], target: [-0.28, -0.01, 0.13]
+ * The entire workstation, chair, MacBook Pro, dual wing monitors, and developer room fit comfortably
+ * with ample breathing room for the headline text on the left.
  */
 const CINEMATIC_SHOTS = [
-    { t: 0.00, pos: [1.99, 0.50, 0.30], target: [-0.24, -0.08, 0.02] },  // Shot 1 Start: 3/4 Portrait (Face + Hoodie + Hands + MacBook + Monitors)
-    { t: 0.08, pos: [1.95, 0.52, 0.14], target: [-0.24, -0.08, 0.02] },  // Shot 1 Hold: Unobstructed opening establishing beat
-    { t: 0.22, pos: [0.91, 0.54, -1.50], target: [-0.16, -0.06, 0.12] }, // Shot 2: Over-the-Shoulder (Looking past entrepreneur at screen & room)
-    { t: 0.38, pos: [0.27, 0.24, -0.97], target: [-0.08, -0.06, 0.14] }, // Shot 3: Screen Close-Up (AI Website Generation)
-    { t: 0.56, pos: [-0.63, 0.40, -1.14], target: [-0.10, 0.08, 0.16] }, // Shot 4: Editor Close-Up (Visual Editor & 3D Spatial Sync)
-    { t: 0.78, pos: [-1.39, 0.53, -1.14], target: [-0.30, 0.02, 0.18] }, // Shot 5: Deployment Shot (100% Launch & Cluster Telemetry)
-    { t: 0.94, pos: [1.99, 0.50, 0.30], target: [-0.24, -0.08, 0.02] }   // Shot 6: Final Reveal (Return to front-3/4 portrait)
+    { t: 0.00, pos: [2.50, 0.60, -2.15], target: [-0.26, -0.08, 0.30] }, // Shot 1 Start: Exact User Chosen View
+    { t: 0.16, pos: [2.50, 0.60, -2.15], target: [-0.26, -0.08, 0.30] }, // Shot 1 Hold: Establishing beat
+    { t: 0.36, pos: [1.70, 0.48, -1.60], target: [-0.15, -0.06, 0.25] }, // Shot 2: Screen Angle (AI Website Generation)
+    { t: 0.56, pos: [0.90, 0.55, -2.40], target: [-0.60, -0.05, 0.50] }, // Shot 3: Editor Angle & Spatial Button Sync
+    { t: 0.78, pos: [2.50, 0.60, -2.15], target: [-0.26, -0.08, 0.30] }, // Shot 4: Deployment & Telemetry
+    { t: 0.94, pos: [2.50, 0.60, -2.15], target: [-0.26, -0.08, 0.30] }  // Shot 5: Final Reveal & Loop
 ];
 
 /**
@@ -109,7 +110,8 @@ export default function StudioHeroCanvas({
     orbitPresetCommand = null,
     zoomCommand = null,
     onProgressChange,
-    onModeChange
+    onModeChange,
+    onRotatingChange
 }) {
     const containerRef = useRef(null);
 
@@ -118,7 +120,12 @@ export default function StudioHeroCanvas({
     const isPlayingRef = useRef(isPlaying);
     const onProgressChangeRef = useRef(onProgressChange);
     const onModeChangeRef = useRef(onModeChange);
+    const onRotatingChangeRef = useRef(onRotatingChange);
     const controllerApiRef = useRef(null);
+
+    useEffect(() => {
+        onRotatingChangeRef.current = onRotatingChange;
+    }, [onRotatingChange]);
 
     useEffect(() => {
         cameraModeRef.current = cameraMode;
@@ -226,10 +233,28 @@ export default function StudioHeroCanvas({
         // so vertical touch swipes scroll the page naturally while horizontal swipes rotate 3D!
         renderer.domElement.style.touchAction = 'pan-y';
 
-        // Track user direct drag interaction: smoothly switches to 'explore' mode without resetting camera
+        // Track user direct drag interaction & notify when rotating 360°
         let isUserDragging = false;
+        let rotationDebounceTimer = null;
+
+        const notifyRotating = (rotating) => {
+            if (rotationDebounceTimer) {
+                clearTimeout(rotationDebounceTimer);
+                rotationDebounceTimer = null;
+            }
+            if (rotating) {
+                onRotatingChangeRef.current?.(true);
+            } else {
+                rotationDebounceTimer = setTimeout(() => {
+                    onRotatingChangeRef.current?.(false);
+                    rotationDebounceTimer = null;
+                }, 280);
+            }
+        };
+
         const handleControlStart = () => {
             isUserDragging = true;
+            notifyRotating(true);
             if (cameraModeRef.current !== 'explore') {
                 cameraModeRef.current = 'explore';
                 onModeChangeRef.current?.('explore');
@@ -239,10 +264,19 @@ export default function StudioHeroCanvas({
         const handleControlEnd = () => {
             isUserDragging = false;
             idleFramesCount = 60; // Allow damping to settle smoothly
+            notifyRotating(false);
             ensureLoopRunning();
         };
         controls.addEventListener('start', handleControlStart);
         controls.addEventListener('end', handleControlEnd);
+
+        const onWindowPointerUp = () => {
+            if (isUserDragging) {
+                handleControlEnd();
+            }
+        };
+        window.addEventListener('pointerup', onWindowPointerUp);
+        window.addEventListener('pointercancel', onWindowPointerUp);
 
         // -------------------------------------------------------------
         // Master GSAP Storytelling Timeline (24s cinematic cycle)
@@ -302,18 +336,26 @@ export default function StudioHeroCanvas({
                 presetTargetPos.set(...pos);
                 presetTargetLook.set(...target);
                 tweeningCameraPreset = true;
+                notifyRotating(true);
                 ensureLoopRunning();
             },
             applyZoom: (factor) => {
-                // Smoothly dolly along current camera-to-target vector clamped cleanly between 1.25m and 5.2m
+                // Smoothly dolly along current camera-to-target vector clamped cleanly between 0.8m and 6.5m
                 const offset = camera.position.clone().sub(controls.target);
                 const dist = offset.length();
-                const nextDist = THREE.MathUtils.clamp(dist * factor, 1.25, 5.2);
+                const nextDist = THREE.MathUtils.clamp(dist * factor, 0.8, 6.5);
                 offset.setLength(nextDist);
                 camera.position.copy(controls.target).add(offset);
                 tweeningCameraPreset = false;
                 ensureLoopRunning();
             }
+        };
+
+        window.__jumpCamera = (pos, target) => {
+            camera.position.set(...pos);
+            controls.target.set(...target);
+            controls.update();
+            ensureLoopRunning();
         };
 
         const onResize = () => {
@@ -383,6 +425,7 @@ export default function StudioHeroCanvas({
                 controls.target.lerp(presetTargetLook, 0.09);
                 if (camera.position.distanceTo(presetTargetPos) < 0.02) {
                     tweeningCameraPreset = false;
+                    notifyRotating(false);
                 }
             }
 
@@ -405,10 +448,13 @@ export default function StudioHeroCanvas({
 
         return () => {
             if (rafId) cancelAnimationFrame(rafId);
+            if (rotationDebounceTimer) clearTimeout(rotationDebounceTimer);
             window.removeEventListener('resize', onResize);
             document.removeEventListener('visibilitychange', onVisibilityChange);
             controls.removeEventListener('start', handleControlStart);
             controls.removeEventListener('end', handleControlEnd);
+            window.removeEventListener('pointerup', onWindowPointerUp);
+            window.removeEventListener('pointercancel', onWindowPointerUp);
             masterTl.kill();
             controls.dispose();
             envRenderTarget.dispose();

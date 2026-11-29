@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Sparkles, ArrowRight } from 'lucide-react';
+import { Check, Sparkles, ArrowRight, Loader2 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { initiateRazorpayCheckout } from '../../utils/razorpay';
 
 const PLANS = [
     {
+        id: 'free',
         name: 'Starter Developer',
         priceMonthly: '₹0',
         priceAnnual: '₹0',
@@ -21,13 +26,14 @@ const PLANS = [
         highlighted: false
     },
     {
+        id: 'pro',
         name: 'Professional Studio',
         priceMonthly: '₹799',
         priceAnnual: '₹649',
         period: '/ month',
         desc: 'Engineered for freelancers, consultants, and digital creators shipping client work.',
         features: [
-            '100 AI generations / month',
+            '500 AI generations / month',
             'Unlimited active projects',
             'Priority Gemini 2.0 queue',
             '1-Click automated SSL cloud deployment',
@@ -39,13 +45,14 @@ const PLANS = [
         highlighted: true
     },
     {
+        id: 'enterprise',
         name: 'Agency & Enterprise',
         priceMonthly: '₹2,499',
         priceAnnual: '₹1,999',
         period: '/ month',
         desc: 'For high-velocity design agencies, software teams, and venture studios.',
         features: [
-            'Unlimited AI generations',
+            '2,500 AI generations / month',
             'Dedicated load-balanced containers',
             'Multi-tenant team workspaces',
             'White-label client preview portals',
@@ -59,7 +66,46 @@ const PLANS = [
 ];
 
 export default function PricingSection({ onOpenLogin }) {
+    const { user, updateUser } = useAuth();
+    const navigate = useNavigate();
     const [isAnnual, setIsAnnual] = useState(false);
+    const [loadingPlan, setLoadingPlan] = useState(null);
+
+    const handlePlanAction = async (plan) => {
+        if (!user) {
+            onOpenLogin();
+            return;
+        }
+
+        if (plan.id === 'free') {
+            if (user.plan === 'free') {
+                navigate('/dashboard');
+            } else {
+                toast('You are currently on an upgraded plan');
+            }
+            return;
+        }
+
+        try {
+            setLoadingPlan(plan.id);
+            const result = await initiateRazorpayCheckout({
+                planId: plan.id,
+                billingCycle: isAnnual ? 'annual' : 'monthly',
+                user
+            });
+
+            toast.success(result.message || `Upgraded to ${plan.name}!`);
+            if (updateUser && result.user) {
+                updateUser(result.user);
+            }
+        } catch (err) {
+            if (err.message && !err.message.includes('cancelled')) {
+                toast.error(err.message || 'Payment failed');
+            }
+        } finally {
+            setLoadingPlan(null);
+        }
+    };
 
     return (
         <section className="relative py-32 px-4 md:px-8 max-w-7xl mx-auto" id="pricing">
@@ -139,15 +185,25 @@ export default function PricingSection({ onOpenLogin }) {
                         </div>
 
                         <button
-                            onClick={onOpenLogin}
+                            onClick={() => handlePlanAction(plan)}
+                            disabled={loadingPlan === plan.id}
                             className={`w-full py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer ${
                                 plan.highlighted
                                     ? 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-110 text-white shadow-lg shadow-indigo-600/30'
                                     : 'bg-white/5 hover:bg-white/10 text-white border border-white/10'
-                            }`}
+                            } ${loadingPlan === plan.id ? 'opacity-70 cursor-not-allowed' : ''}`}
                         >
-                            <span>{plan.cta}</span>
-                            <ArrowRight className="w-4 h-4" />
+                            {loadingPlan === plan.id ? (
+                                <>
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    <span>Initiating Checkout...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <span>{plan.cta}</span>
+                                    <ArrowRight className="w-4 h-4" />
+                                </>
+                            )}
                         </button>
                     </div>
                 ))}

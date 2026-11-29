@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import Navbar from '../components/Navbar';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
+import { initiateRazorpayCheckout } from '../utils/razorpay';
 
 export default function Settings() {
     const { user, updateUser } = useAuth();
@@ -49,27 +50,30 @@ export default function Settings() {
     };
 
     const handleUpgradePlan = async (planId) => {
+        if (planId === 'free') {
+            toast('You are currently on the Starter Developer plan');
+            return;
+        }
+
         try {
             setUpgrading(true);
-            const orderRes = await api.post('/api/billing/create-order', {
+            const result = await initiateRazorpayCheckout({
                 planId,
-                billingCycle: annual ? 'annual' : 'monthly'
+                billingCycle: annual ? 'annual' : 'monthly',
+                user
             });
 
-            const verifyRes = await api.post('/api/billing/verify', {
-                orderId: orderRes.data.orderId,
-                planId
-            });
-
-            toast.success(verifyRes.data.message || `Upgraded to ${planId.toUpperCase()}!`);
-            if (updateUser && verifyRes.data.user) {
-                updateUser(verifyRes.data.user);
+            toast.success(result.message || `Upgraded to ${planId.toUpperCase()}!`);
+            if (updateUser && result.user) {
+                updateUser(result.user);
             }
 
             const { data: updatedUsage } = await api.get('/api/billing/usage');
             setUsage(updatedUsage);
-        } catch {
-            toast.error('Failed to complete upgrade');
+        } catch (err) {
+            if (err.message && !err.message.includes('cancelled')) {
+                toast.error(err.message || 'Payment upgrade failed');
+            }
         } finally {
             setUpgrading(false);
         }
