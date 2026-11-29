@@ -6,6 +6,9 @@ import JSZip from 'jszip';
 import { useAuth } from '../contexts/AuthContext';
 import api, { getBaseServerUrl } from '../lib/api';
 import toast from 'react-hot-toast';
+import SaveReviewModal from '../components/workspace/SaveReviewModal';
+import HistoryPanel from '../components/workspace/HistoryPanel';
+import InsertPanel from '../components/workspace/InsertPanel';
 import {
     Play, Eye, Code2, Columns, Smartphone, Tablet, Monitor,
     RotateCw, ExternalLink, Download, Rocket, Sparkles, Send,
@@ -15,7 +18,7 @@ import {
     PanelLeftClose, PanelLeftOpen, MousePointerClick, Palette, Type,
     Move, UploadCloud, GitBranch, Undo2, Redo2, LayoutGrid, Sliders,
     Image as ImageIcon, Link2, Trash2, EyeOff, Maximize2, Minimize2,
-    Lock, Unlock, ArrowUp, ArrowDown, ZoomIn, ZoomOut
+    Lock, Unlock, ArrowUp, ArrowDown, ZoomIn, ZoomOut, PlusCircle, Clock, Plus
 } from 'lucide-react';
 
 const GithubIcon = ({ className = 'w-4 h-4', ...props }) => (
@@ -888,7 +891,12 @@ const INSPECTOR_INJECTION = `
       selectedEl.parentNode.insertBefore(clone, selectedEl.nextSibling);
       updateOverlayPosition(selectedEl);
       extractDomTree();
-      window.parent.postMessage({ type: 'GENWEB_TOAST', message: 'Element duplicated' }, '*');
+      window.parent.postMessage({
+        type: 'GENWEB_ELEMENT_DUPLICATED',
+        gwId: selectedEl.dataset.gwId,
+        targetText: selectedEl.innerText ? selectedEl.innerText.trim().slice(0, 40) : '',
+        className: selectedEl.className || ''
+      }, '*');
     });
   }
 
@@ -900,9 +908,17 @@ const INSPECTOR_INJECTION = `
       const elToRemove = selectedEl;
       selectionBox.style.display = 'none';
       selectedEl = null;
+      const gwId = elToRemove.dataset.gwId;
+      const text = elToRemove.innerText ? elToRemove.innerText.trim().slice(0, 40) : '';
+      const cls = elToRemove.className || '';
       elToRemove.parentNode.removeChild(elToRemove);
       extractDomTree();
-      window.parent.postMessage({ type: 'GENWEB_TOAST', message: 'Element deleted' }, '*');
+      window.parent.postMessage({
+        type: 'GENWEB_ELEMENT_DELETED',
+        gwId: gwId,
+        targetText: text,
+        className: cls
+      }, '*');
     });
   }
 
@@ -1084,8 +1100,17 @@ const INSPECTOR_INJECTION = `
       if (el && el.parentNode) {
         selectionBox.style.display = 'none';
         if (selectedEl === el) selectedEl = null;
+        const gwId = el.dataset.gwId;
+        const text = el.innerText ? el.innerText.trim().slice(0, 40) : '';
+        const cls = el.className || '';
         el.parentNode.removeChild(el);
         extractDomTree();
+        window.parent.postMessage({
+          type: 'GENWEB_ELEMENT_DELETED',
+          gwId: gwId,
+          targetText: text,
+          className: cls
+        }, '*');
       }
     }
 
@@ -1096,6 +1121,12 @@ const INSPECTOR_INJECTION = `
         delete clone.dataset.gwId;
         el.parentNode.insertBefore(clone, el.nextSibling);
         extractDomTree();
+        window.parent.postMessage({
+          type: 'GENWEB_ELEMENT_DUPLICATED',
+          gwId: el.dataset.gwId,
+          targetText: el.innerText ? el.innerText.trim().slice(0, 40) : '',
+          className: el.className || ''
+        }, '*');
       }
     }
 
@@ -1681,9 +1712,16 @@ export default function Workspace() {
     const [showPublishModal, setShowPublishModal] = useState(false);
     const [previewKey, setPreviewKey] = useState(1);
 
-    // Undo / Redo History Stack
-    const [historyStack, setHistoryStack] = useState([]);
+    // Transactional Undo / Redo Architecture
+    const [undoStack, setUndoStack] = useState([]);
     const [redoStack, setRedoStack] = useState([]);
+    const historyStack = undoStack; // backward compatibility
+    const lastActionRef = useRef({ title: '', time: 0 });
+
+    // Review & Confirmation / Draft Recovery State
+    const savedFilesRef = useRef({});
+    const [showSaveReviewModal, setShowSaveReviewModal] = useState(false);
+    const [recoveredDraft, setRecoveredDraft] = useState(null);
 
     // Visual DOM Inspector & Layers State
     const [isInspectorActive, setIsInspectorActive] = useState(false);
@@ -1737,44 +1775,363 @@ export default function Workspace() {
     }, []);
 
     // -------------------------------------------------------------
-    // SNAPSHOT / UNDO / REDO MANAGERS
+    // TRANSACTIONAL HISTORY & SAVE WORKFLOW
     // -------------------------------------------------------------
-    const pushHistorySnapshot = useCallback((oldSnapshot) => {
-        setHistoryStack(prev => [...prev.slice(-30), oldSnapshot]);
+    const modifiedFilesList = useMemo(() => {
+        const list = [];
+        const saved = savedFilesRef.current || {};
+        const allPaths = new Set([...Object.keys(fileContents), ...Object.keys(saved)]);
+        for (const p of allPaths) {
+            const oldCode = saved[p];
+            const newCode = fileContents[p];
+            if (oldCode !== newCode) {
+                const oldLines = oldCode ? oldCode.split('\n') : [];
+                const newLines = newCode ? newCode.split('\n') : [];
+                list.push({
+                    path: p,
+                    status: !oldCode ? 'added' : !newCode ? 'deleted' : 'modified',
+                    oldCode: oldCode || '',
+                    newCode: newCode || '',
+                    addedLines: Math.max(0, newLines.length - oldLines.length),
+                    removedLines: Math.max(0, oldLines.length - newLines.length)
+                });
+            }
+        }
+        return list;
+    }, [fileContents]);
+
+    const pushHistoryAction = useCallback((title, newFiles, category = 'style') => {
+        const now = Date.now();
+        const isRapidConsecutive = (lastActionRef.current.title === title && (now - lastActionRef.current.time) < 800);
+        lastActionRef.current = { title, time: now };
+
+        setUndoStack(prev => {
+            if (isRapidConsecutive && prev.length > 0) {
+                const copy = [...prev];
+                copy[copy.length - 1] = {
+                    ...copy[copy.length - 1],
+                    timestamp: now
+                };
+                return copy;
+            }
+            const entry = {
+                id: 'tx_' + now + '_' + Math.random().toString(36).substr(2, 4),
+                title,
+                category,
+                timestamp: now,
+                files: { ...fileContents }
+            };
+            return [...prev.slice(-49), entry];
+        });
+
         setRedoStack([]);
-    }, []);
+        setFileContents(newFiles);
+
+        if (activeFile && newFiles[activeFile.path] !== undefined) {
+            setFileContent(newFiles[activeFile.path]);
+        }
+
+        try {
+            localStorage.setItem('c2c_draft_' + projectId, JSON.stringify({
+                timestamp: now,
+                files: newFiles
+            }));
+        } catch {}
+
+        setUnsaved(true);
+
+        const newBundled = bundlePreviewHtml(newFiles, project?.framework);
+        setPreviewSrcDoc(newBundled);
+        setPreviewKey(k => k + 1);
+    }, [fileContents, activeFile, projectId, project?.framework]);
+
+    const pushHistorySnapshot = useCallback((oldSnapshot) => {
+        pushHistoryAction('Visual Edit', oldSnapshot, 'style');
+    }, [pushHistoryAction]);
 
     const handleUndo = useCallback(() => {
-        if (historyStack.length === 0) return;
-        const prevSnapshot = historyStack[historyStack.length - 1];
-        setHistoryStack(prev => prev.slice(0, -1));
-        setRedoStack(prev => [...prev, fileContents]);
-        setFileContents(prevSnapshot);
-        if (activeFile && prevSnapshot[activeFile.path] !== undefined) {
-            setFileContent(prevSnapshot[activeFile.path]);
+        if (undoStack.length === 0) return;
+        const lastEntry = undoStack[undoStack.length - 1];
+        const prevFiles = lastEntry.files;
+
+        setUndoStack(prev => prev.slice(0, -1));
+        setRedoStack(prev => [...prev, {
+            id: 'tx_redo_' + Date.now(),
+            title: lastEntry.title,
+            category: lastEntry.category,
+            timestamp: Date.now(),
+            files: { ...fileContents }
+        }]);
+
+        setFileContents(prevFiles);
+        if (activeFile && prevFiles[activeFile.path] !== undefined) {
+            setFileContent(prevFiles[activeFile.path]);
         }
+
+        try {
+            localStorage.setItem('c2c_draft_' + projectId, JSON.stringify({
+                timestamp: Date.now(),
+                files: prevFiles
+            }));
+        } catch {}
+
         setUnsaved(true);
-        triggerVisualAutoSave(activeFile?.path || 'src/App.jsx', prevSnapshot[activeFile?.path || 'src/App.jsx']);
-        toast('Action undone', { icon: '↩️', duration: 1500 });
-    }, [historyStack, fileContents, activeFile]);
+        const newBundled = bundlePreviewHtml(prevFiles, project?.framework);
+        setPreviewSrcDoc(newBundled);
+        setPreviewKey(k => k + 1);
+        toast(`Undone: ${lastEntry.title}`, { icon: '↩️', duration: 1500 });
+    }, [undoStack, fileContents, activeFile, projectId, project?.framework]);
 
     const handleRedo = useCallback(() => {
         if (redoStack.length === 0) return;
-        const nextSnapshot = redoStack[redoStack.length - 1];
-        setRedoStack(prev => prev.slice(0, -1));
-        setHistoryStack(prev => [...prev, fileContents]);
-        setFileContents(nextSnapshot);
-        if (activeFile && nextSnapshot[activeFile.path] !== undefined) {
-            setFileContent(nextSnapshot[activeFile.path]);
-        }
-        setUnsaved(true);
-        triggerVisualAutoSave(activeFile?.path || 'src/App.jsx', nextSnapshot[activeFile?.path || 'src/App.jsx']);
-        toast('Action redone', { icon: '↪️', duration: 1500 });
-    }, [redoStack, fileContents, activeFile]);
+        const nextEntry = redoStack[redoStack.length - 1];
+        const nextFiles = nextEntry.files;
 
-    // Global Keyboard Shortcuts (Undo/Redo, Save)
+        setRedoStack(prev => prev.slice(0, -1));
+        setUndoStack(prev => [...prev, {
+            id: 'tx_undo_' + Date.now(),
+            title: nextEntry.title,
+            category: nextEntry.category,
+            timestamp: Date.now(),
+            files: { ...fileContents }
+        }]);
+
+        setFileContents(nextFiles);
+        if (activeFile && nextFiles[activeFile.path] !== undefined) {
+            setFileContent(nextFiles[activeFile.path]);
+        }
+
+        try {
+            localStorage.setItem('c2c_draft_' + projectId, JSON.stringify({
+                timestamp: Date.now(),
+                files: nextFiles
+            }));
+        } catch {}
+
+        setUnsaved(true);
+        const newBundled = bundlePreviewHtml(nextFiles, project?.framework);
+        setPreviewSrcDoc(newBundled);
+        setPreviewKey(k => k + 1);
+        toast(`Redone: ${nextEntry.title}`, { icon: '↪️', duration: 1500 });
+    }, [redoStack, fileContents, activeFile, projectId, project?.framework]);
+
+    const restoreHistoryEntry = useCallback((targetEntry) => {
+        if (!targetEntry?.files) return;
+        const targetIdx = undoStack.findIndex(e => e.id === targetEntry.id);
+        if (targetIdx === -1) return;
+
+        const remainingUndo = undoStack.slice(0, targetIdx);
+        setUndoStack(remainingUndo);
+        setRedoStack(prev => [{
+            id: 'tx_redo_' + Date.now(),
+            title: 'Before Restore',
+            category: 'layer',
+            timestamp: Date.now(),
+            files: { ...fileContents }
+        }, ...prev]);
+
+        setFileContents(targetEntry.files);
+        if (activeFile && targetEntry.files[activeFile.path] !== undefined) {
+            setFileContent(targetEntry.files[activeFile.path]);
+        }
+        const newBundled = bundlePreviewHtml(targetEntry.files, project?.framework);
+        setPreviewSrcDoc(newBundled);
+        setPreviewKey(k => k + 1);
+        toast(`Restored to "${targetEntry.title}"`, { icon: '⏪' });
+    }, [undoStack, fileContents, activeFile, project?.framework]);
+
+    const handleConfirmSave = async () => {
+        try {
+            setSaving(true);
+            for (const file of modifiedFilesList) {
+                await api.put(`/api/projects/${projectId}/files`, {
+                    path: file.path,
+                    content: fileContents[file.path]
+                });
+            }
+            savedFilesRef.current = { ...fileContents };
+            try {
+                localStorage.removeItem('c2c_draft_' + projectId);
+            } catch {}
+            setUnsaved(false);
+            setShowSaveReviewModal(false);
+            toast.success(`Successfully saved ${modifiedFilesList.length} files to project!`, { icon: '💾' });
+        } catch (err) {
+            console.error('Save error:', err);
+            toast.error('Failed to save changes');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDiscardChanges = () => {
+        const saved = { ...savedFilesRef.current };
+        setFileContents(saved);
+        if (activeFile && saved[activeFile.path] !== undefined) {
+            setFileContent(saved[activeFile.path]);
+        }
+        const restored = bundlePreviewHtml(saved, project?.framework);
+        setPreviewSrcDoc(restored);
+        setPreviewKey(k => k + 1);
+        setUnsaved(false);
+        try {
+            localStorage.removeItem('c2c_draft_' + projectId);
+        } catch {}
+        setShowSaveReviewModal(false);
+        toast('Changes discarded to last saved state', { icon: '↩️' });
+    };
+
+    const handleRestoreDraft = () => {
+        if (!recoveredDraft?.files) return;
+        pushHistoryAction('Restore Local Draft', recoveredDraft.files, 'layer');
+        setRecoveredDraft(null);
+        toast.success('Recovered unsaved draft from local session!', { icon: '⚡' });
+    };
+
+    const handleDiscardDraft = () => {
+        try {
+            localStorage.removeItem('c2c_draft_' + projectId);
+        } catch {}
+        setRecoveredDraft(null);
+        toast('Local draft discarded', { icon: '🗑️' });
+    };
+
+    const handleDuplicateElement = useCallback((data) => {
+        const targetPath = (activeFile && activeFile.path.endsWith('.jsx'))
+            ? activeFile.path
+            : (Object.keys(fileContents).find(p => p === 'src/App.jsx' || p === 'App.jsx') || Object.keys(fileContents).find(p => p.endsWith('.jsx')));
+        
+        if (!targetPath || !fileContents[targetPath]) return;
+        let code = fileContents[targetPath];
+        const { targetText, className } = data || {};
+        
+        let duplicated = false;
+        if (targetText && targetText.length > 2 && code.includes(targetText)) {
+            const idx = code.indexOf(targetText);
+            const tagStart = code.lastIndexOf('<', idx);
+            const tagEnd = code.indexOf('>', idx);
+            if (tagStart !== -1 && tagEnd !== -1) {
+                const nextClose = code.indexOf('</', idx);
+                const closeEnd = nextClose !== -1 ? code.indexOf('>', nextClose) : -1;
+                const endPos = (closeEnd !== -1 && closeEnd - idx < 500) ? closeEnd + 1 : tagEnd + 1;
+                const snippet = code.slice(tagStart, endPos);
+                code = code.slice(0, endPos) + '\n' + snippet + code.slice(endPos);
+                duplicated = true;
+            }
+        } else if (className && code.includes(className)) {
+            const idx = code.indexOf(className);
+            const tagStart = code.lastIndexOf('<', idx);
+            const tagEnd = code.indexOf('>', idx);
+            if (tagStart !== -1 && tagEnd !== -1) {
+                const snippet = code.slice(tagStart, tagEnd + 1);
+                code = code.slice(0, tagEnd + 1) + '\n' + snippet + code.slice(tagEnd + 1);
+                duplicated = true;
+            }
+        }
+
+        if (duplicated) {
+            const newFiles = { ...fileContents, [targetPath]: code };
+            pushHistoryAction('Duplicate Element', newFiles, 'insert');
+            toast.success('Element duplicated', { icon: '📋' });
+        }
+    }, [activeFile, fileContents, pushHistoryAction]);
+
+    const handleDeleteElement = useCallback((data) => {
+        const targetPath = (activeFile && activeFile.path.endsWith('.jsx'))
+            ? activeFile.path
+            : (Object.keys(fileContents).find(p => p === 'src/App.jsx' || p === 'App.jsx') || Object.keys(fileContents).find(p => p.endsWith('.jsx')));
+        
+        if (!targetPath || !fileContents[targetPath]) return;
+        let code = fileContents[targetPath];
+        const { targetText, className } = data || {};
+        let deleted = false;
+
+        if (targetText && targetText.length > 2 && code.includes(targetText)) {
+            const idx = code.indexOf(targetText);
+            const tagStart = code.lastIndexOf('<', idx);
+            const nextClose = code.indexOf('</', idx);
+            const closeEnd = nextClose !== -1 ? code.indexOf('>', nextClose) : -1;
+            if (tagStart !== -1 && closeEnd !== -1 && closeEnd - idx < 600) {
+                code = code.slice(0, tagStart) + code.slice(closeEnd + 1);
+                deleted = true;
+            }
+        } else if (className && code.includes(className)) {
+            const idx = code.indexOf(className);
+            const tagStart = code.lastIndexOf('<', idx);
+            const tagEnd = code.indexOf('>', idx);
+            if (tagStart !== -1 && tagEnd !== -1) {
+                code = code.slice(0, tagStart) + code.slice(tagEnd + 1);
+                deleted = true;
+            }
+        }
+
+        if (deleted) {
+            const newFiles = { ...fileContents, [targetPath]: code };
+            setSelectedElement(null);
+            setOrigElemData(null);
+            pushHistoryAction('Delete Element', newFiles, 'delete');
+            toast('Element deleted', { icon: '🗑️' });
+        }
+    }, [activeFile, fileContents, pushHistoryAction]);
+
+    const handleInsertSnippet = useCallback((item) => {
+        const targetPath = (activeFile && activeFile.path.endsWith('.jsx')) 
+            ? activeFile.path 
+            : (Object.keys(fileContents).find(p => p === 'src/App.jsx' || p === 'App.jsx') || Object.keys(fileContents).find(p => p.endsWith('.jsx')));
+        
+        if (!targetPath || !fileContents[targetPath]) {
+            toast.error('No JSX file available for element insertion');
+            return;
+        }
+
+        let code = fileContents[targetPath];
+        let inserted = false;
+
+        if (selectedElement && (selectedElement.text || selectedElement.className)) {
+            const marker = selectedElement.text || selectedElement.className;
+            const idx = code.indexOf(marker);
+            if (idx !== -1) {
+                const nextTagClose = code.indexOf('>', idx);
+                if (nextTagClose !== -1) {
+                    code = code.slice(0, nextTagClose + 1) + '\n' + item.snippet + '\n' + code.slice(nextTagClose + 1);
+                    inserted = true;
+                }
+            }
+        }
+
+        if (!inserted) {
+            const lastDiv = code.lastIndexOf('</div>');
+            if (lastDiv !== -1) {
+                code = code.slice(0, lastDiv) + '\n' + item.snippet + '\n' + code.slice(lastDiv);
+                inserted = true;
+            } else {
+                const lastTag = code.lastIndexOf('</');
+                if (lastTag !== -1) {
+                    code = code.slice(0, lastTag) + '\n' + item.snippet + '\n' + code.slice(lastTag);
+                    inserted = true;
+                }
+            }
+        }
+
+        if (inserted) {
+            const newFiles = { ...fileContents, [targetPath]: code };
+            pushHistoryAction(`Insert ${item.label}`, newFiles, 'insert');
+            toast.success(`Inserted ${item.label}`, { icon: '✨' });
+        }
+    }, [activeFile, fileContents, selectedElement, pushHistoryAction]);
+
+    // Global Keyboard Shortcuts (Undo/Redo, Save Review, Duplicate, Delete)
     useEffect(() => {
         const handleKeyDown = (e) => {
+            const active = document.activeElement;
+            const isInput = active && (
+                active.tagName === 'INPUT' ||
+                active.tagName === 'TEXTAREA' ||
+                active.isContentEditable ||
+                active.closest?.('.monaco-editor')
+            );
+            if (isInput) return; // Never intercept normal typing or code editor undo
+
             if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
                 e.preventDefault();
                 handleUndo();
@@ -1783,12 +2140,22 @@ export default function Workspace() {
                 handleRedo();
             } else if ((e.metaKey || e.ctrlKey) && e.key === 's') {
                 e.preventDefault();
-                handleManualSave();
+                setShowSaveReviewModal(true);
+            } else if ((e.metaKey || e.ctrlKey) && e.key === 'd') {
+                if (selectedElement) {
+                    e.preventDefault();
+                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DUPLICATE_ELEMENT', gwId: selectedElement.gwId }, '*');
+                }
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (selectedElement) {
+                    e.preventDefault();
+                    iframeRef.current?.contentWindow?.postMessage({ type: 'GENWEB_DELETE_ELEMENT', gwId: selectedElement.gwId }, '*');
+                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleUndo, handleRedo]);
+    }, [handleUndo, handleRedo, selectedElement]);
 
     // -------------------------------------------------------------
     // LOAD PROJECT DATA
@@ -1814,6 +2181,20 @@ export default function Workspace() {
                 }
             });
             setFileContents(contentsMap);
+            savedFilesRef.current = { ...contentsMap };
+
+            // Check for recoverable local draft from a previous session
+            try {
+                const rawDraft = localStorage.getItem('c2c_draft_' + projectId);
+                if (rawDraft) {
+                    const parsed = JSON.parse(rawDraft);
+                    if (parsed?.files && JSON.stringify(parsed.files) !== JSON.stringify(contentsMap)) {
+                        setRecoveredDraft(parsed);
+                    }
+                }
+            } catch (e) {
+                console.error('Draft check error:', e);
+            }
 
             const initialBundled = bundlePreviewHtml(contentsMap, projectObj.framework);
             setPreviewSrcDoc(initialBundled);
@@ -2223,6 +2604,14 @@ export default function Workspace() {
                 updateSelectedElementText(text);
             }
 
+            if (e.data.type === 'GENWEB_ELEMENT_DUPLICATED') {
+                handleDuplicateElement(e.data);
+            }
+
+            if (e.data.type === 'GENWEB_ELEMENT_DELETED') {
+                handleDeleteElement(e.data);
+            }
+
             // Preview Shield: Safe Internal Navigation
             if (e.data.type === 'GENWEB_PREVIEW_NAVIGATE') {
                 const targetPage = e.data.href;
@@ -2247,7 +2636,7 @@ export default function Workspace() {
 
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);
-    }, [isInspectorActive, files, syncStylesToSource]);
+    }, [isInspectorActive, files, syncStylesToSource, handleDuplicateElement, handleDeleteElement]);
 
     useEffect(() => {
         iframeRef.current?.contentWindow?.postMessage({
@@ -2761,25 +3150,35 @@ export default function Workspace() {
                         </span>
 
                         {saving ? (
-                            <span className="text-xs text-amber-400 flex items-center gap-1.5 ml-2 font-medium">
+                            <span className="text-xs text-amber-400 flex items-center gap-1.5 ml-2 font-medium bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" /> Saving...
                             </span>
                         ) : unsaved ? (
-                            <span className="text-xs text-slate-400 flex items-center gap-1.5 ml-2 font-medium" title="Unsaved changes (Press ⌘S)">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Unsaved
-                            </span>
+                            <button
+                                onClick={() => setShowSaveReviewModal(true)}
+                                className="text-xs text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 px-2.5 py-1 rounded-lg flex items-center gap-1.5 ml-2 font-semibold transition-all cursor-pointer shadow-sm shadow-amber-500/10"
+                                title="Review & Confirm Changes before saving (⌘S)"
+                            >
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                                <span>Unsaved Changes</span>
+                                {modifiedFilesList.length > 0 && (
+                                    <span className="px-1.5 py-0.2 rounded bg-amber-500/30 text-[10px] font-mono">
+                                        {modifiedFilesList.length}
+                                    </span>
+                                )}
+                            </button>
                         ) : (
-                            <span className="text-xs text-emerald-400/90 flex items-center gap-1.5 ml-2 font-medium">
-                                <Check className="w-3.5 h-3.5" /> Saved
+                            <span className="text-xs text-emerald-400/90 flex items-center gap-1.5 ml-2 font-medium bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
+                                <Check className="w-3.5 h-3.5" /> All Saved
                             </span>
                         )}
                     </div>
 
-                    {/* Undo / Redo Buttons */}
+                    {/* Undo / Redo / History Buttons */}
                     <div className="hidden sm:flex items-center gap-0.5 border-l border-white/10 pl-2 ml-1">
                         <button
                             onClick={handleUndo}
-                            disabled={historyStack.length === 0}
+                            disabled={undoStack.length === 0}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-white/[0.06] transition-colors"
                             title="Undo (⌘Z / Ctrl+Z)"
                         >
@@ -2792,6 +3191,18 @@ export default function Workspace() {
                             title="Redo (⇧⌘Z / Ctrl+Y)"
                         >
                             <Redo2 className="w-4 h-4" />
+                        </button>
+                        <button
+                            onClick={() => {
+                                setShowLeftSidebar(true);
+                                setLeftSidebarTab('history');
+                            }}
+                            className={`p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors ${
+                                leftSidebarTab === 'history' && showLeftSidebar ? 'bg-indigo-600/20 text-indigo-300' : ''
+                            }`}
+                            title="Open History Panel"
+                        >
+                            <Clock className="w-4 h-4" />
                         </button>
                     </div>
                 </div>
@@ -2992,33 +3403,61 @@ export default function Workspace() {
                         >
                             {/* Left Tab Switcher */}
                             <div className="h-11 px-3 border-b border-white/[0.06] flex items-center justify-between shrink-0 bg-white/[0.02]">
-                                <div className="flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/5">
+                                <div className="flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/5 overflow-x-auto">
                                     <button
                                         onClick={() => setLeftSidebarTab('assistant')}
-                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                        className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold transition-all ${
                                             leftSidebarTab === 'assistant' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                                         }`}
+                                        title="AI Assistant"
                                     >
                                         <Sparkles className="w-3 h-3 text-indigo-300" />
-                                        <span>AI Assistant</span>
+                                        <span className="hidden sm:inline">AI</span>
                                     </button>
                                     <button
                                         onClick={() => setLeftSidebarTab('explorer')}
-                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                        className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold transition-all ${
                                             leftSidebarTab === 'explorer' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                                         }`}
+                                        title="Project Files"
                                     >
                                         <Folder className="w-3 h-3 text-indigo-300" />
-                                        <span>Files</span>
+                                        <span className="hidden sm:inline">Files</span>
                                     </button>
                                     <button
                                         onClick={() => { setLeftSidebarTab('layers'); setIsInspectorActive(true); }}
-                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                        className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold transition-all ${
                                             leftSidebarTab === 'layers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                                         }`}
+                                        title="DOM Layers Hierarchy"
                                     >
                                         <Layers className="w-3 h-3 text-indigo-300" />
-                                        <span>Layers</span>
+                                        <span className="hidden sm:inline">Layers</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setLeftSidebarTab('insert')}
+                                        className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                            leftSidebarTab === 'insert' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                                        }`}
+                                        title="Insert Pre-built Elements"
+                                    >
+                                        <PlusCircle className="w-3 h-3 text-indigo-300" />
+                                        <span className="hidden sm:inline">Insert</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setLeftSidebarTab('history')}
+                                        className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                            leftSidebarTab === 'history' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                                        }`}
+                                        title="Transactional History"
+                                    >
+                                        <Clock className="w-3 h-3 text-indigo-300" />
+                                        <span className="hidden sm:inline">History</span>
+                                        {undoStack.length > 0 && (
+                                            <span className="w-4 h-4 rounded-full bg-white/15 text-[9px] font-mono flex items-center justify-center font-bold">
+                                                {undoStack.length}
+                                            </span>
+                                        )}
                                     </button>
                                 </div>
                                 <button
@@ -3277,6 +3716,29 @@ export default function Workspace() {
                                     </div>
                                 </div>
                             )}
+                            {/* TAB 4: INSERT PANEL */}
+                            {leftSidebarTab === 'insert' && (
+                                <InsertPanel
+                                    onInsertSnippet={handleInsertSnippet}
+                                    selectedElement={selectedElement}
+                                />
+                            )}
+
+                            {/* TAB 5: TRANSACTIONAL HISTORY PANEL */}
+                            {leftSidebarTab === 'history' && (
+                                <HistoryPanel
+                                    undoStack={undoStack}
+                                    redoStack={redoStack}
+                                    onUndo={handleUndo}
+                                    onRedo={handleRedo}
+                                    onRestoreEntry={restoreHistoryEntry}
+                                    onClearHistory={() => {
+                                        setUndoStack([]);
+                                        setRedoStack([]);
+                                        toast('History cleared', { icon: '🧹' });
+                                    }}
+                                />
+                            )}
                         </motion.aside>
                     )}
                 </AnimatePresence>
@@ -3284,7 +3746,42 @@ export default function Workspace() {
                 {/* ------------------------------------------------------------- */}
                 {/* CENTER AREA: CODE EDITOR & LIVE PREVIEW CANVAS */}
                 {/* ------------------------------------------------------------- */}
-                <div className="flex-1 flex overflow-hidden">
+                <div className="flex-1 flex flex-col overflow-hidden">
+                    {/* Crash / Unsaved Local Draft Recovery Banner */}
+                    <AnimatePresence>
+                        {recoveredDraft && (
+                            <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                className="bg-amber-950/70 border-b border-amber-500/30 px-4 py-2.5 flex items-center justify-between text-xs text-amber-200 z-20 backdrop-blur-sm shrink-0"
+                            >
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                                    <span className="font-semibold text-white">Unsaved Session Draft Detected</span>
+                                    <span className="text-amber-400/80 font-mono text-[11px]">({timeAgo(recoveredDraft.timestamp)})</span>
+                                    <span className="hidden md:inline text-amber-300/80">— Recover your latest visual edits and code changes.</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={handleRestoreDraft}
+                                        className="px-3 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/50 font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                                        <span>Restore Draft</span>
+                                    </button>
+                                    <button
+                                        onClick={handleDiscardDraft}
+                                        className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all text-[11px] cursor-pointer"
+                                    >
+                                        Discard
+                                    </button>
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+
+                    <div className="flex-1 flex overflow-hidden">
                     {/* Monaco Code Editor */}
                     {viewMode !== VIEW_MODE.PREVIEW && (
                         <div className={`h-full flex flex-col overflow-hidden border-r border-white/[0.08] ${viewMode === VIEW_MODE.SPLIT ? 'w-1/2' : 'w-full'}`}>
@@ -3565,7 +4062,7 @@ export default function Workspace() {
                                             <iframe
                                                 ref={iframeRef}
                                                 key={previewKey}
-                                                srcDoc={previewSrcDoc || bundledHtml}
+                                                srcDoc={bundledHtml || previewSrcDoc}
                                                 title="Website Live Preview"
                                                 className="w-full h-full border-none bg-[#08090d]"
                                             />
@@ -3586,9 +4083,10 @@ export default function Workspace() {
                             </div>
                         </div>
                     )}
+                </div>
 
-                    {/* ------------------------------------------------------------- */}
-                    {/* RIGHT SIDEBAR: PROFESSIONAL DOCKED PROPERTIES INSPECTOR */}
+                {/* ------------------------------------------------------------- */}
+                {/* RIGHT SIDEBAR: PROFESSIONAL DOCKED PROPERTIES INSPECTOR */}
                     {/* ------------------------------------------------------------- */}
                     <AnimatePresence>
                         {isInspectorActive && selectedElement && (
@@ -4760,6 +5258,16 @@ export default function Workspace() {
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {/* Save Review & Confirmation Modal */}
+            <SaveReviewModal
+                isOpen={showSaveReviewModal}
+                onClose={() => setShowSaveReviewModal(false)}
+                modifiedFiles={modifiedFilesList}
+                onConfirmSave={handleConfirmSave}
+                onDiscardChanges={handleDiscardChanges}
+                isSaving={saving}
+            />
         </div>
     );
 }
