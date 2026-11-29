@@ -1243,6 +1243,16 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${pageTitle}</title>
   <base target="_self">
+  <script>
+    (function() {
+      var _w = console.warn;
+      console.warn = function() {
+        var str = arguments[0] ? String(arguments[0]) : '';
+        if (str.indexOf('cdn.tailwindcss.com') !== -1 || str.indexOf('in-browser Babel transformer') !== -1) return;
+        _w.apply(console, arguments);
+      };
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -3558,7 +3568,6 @@ export default function Workspace() {
                                                 srcDoc={previewSrcDoc || bundledHtml}
                                                 title="Website Live Preview"
                                                 className="w-full h-full border-none bg-[#08090d]"
-                                                sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
                                             />
                                             {generating && (
                                                 <div className="absolute bottom-4 left-4 right-4 bg-indigo-950/90 border border-indigo-500/40 rounded-xl p-3 shadow-2xl backdrop-blur-md flex items-center justify-between z-30">

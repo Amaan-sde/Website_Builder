@@ -111,6 +111,16 @@ const bundleWebsite = (files, framework) => {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${pageTitle}</title>
+  <script>
+    (function() {
+      var _w = console.warn;
+      console.warn = function() {
+        var str = arguments[0] ? String(arguments[0]) : '';
+        if (str.indexOf('cdn.tailwindcss.com') !== -1 || str.indexOf('in-browser Babel transformer') !== -1) return;
+        _w.apply(console, arguments);
+      };
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
