@@ -506,17 +506,37 @@ export class WallpaperManager {
 
     /**
      * Build an individual 3D framed poster mesh
+     *
+     * FIX: Posters are offset 0.016m away from the wall plane so the frame box
+     * never clips through the wall. The display plane uses THREE.DoubleSide so
+     * the artwork remains visible from both sides — prevents the broken "invisible
+     * poster" and "back face of frame" artifacts during 360° rotation or zoom-out.
      */
     buildPosterMesh(wp) {
         const pg = new THREE.Group();
         pg.name = `poster_${wp.id}`;
-        pg.position.set(...wp.pos);
+
+        // Offset the entire poster group 0.016m away from the wall surface so
+        // the frame box back face never intersects the wall plane geometry.
+        // This eliminates z-fighting and prevents the camera from passing between
+        // the wall and the poster back-face during rotation.
+        const WALL_OFFSET = 0.016;
+        const [px, py, pz] = wp.pos;
+
+        // Determine which axis to offset based on which wall the poster belongs to
+        let ox = 0, oz = 0;
+        if (wp.wall === 'FRONT_WALL')      oz = +WALL_OFFSET;   // front wall at -Z → push into room (+Z)
+        else if (wp.wall === 'BACK_WALL')  oz = -WALL_OFFSET;   // back wall  at +Z → push into room (-Z)
+        else if (wp.wall === 'LEFT_WALL')  ox = -WALL_OFFSET;   // left wall  at +X → push into room (-X)
+        else if (wp.wall === 'RIGHT_WALL') ox = +WALL_OFFSET;   // right wall at -X → push into room (+X)
+
+        pg.position.set(px + ox, py, pz + oz);
         pg.rotation.y = wp.rotY;
 
         const frameMat = this.sharedMaterials.getFrameMat(wp.frameStyle);
         const borderMat = this.sharedMaterials.getBorderMat(wp.frameStyle);
 
-        // 1. Outer bevel frame (flush against wall, castShadow = false for zero shadow map overhead)
+        // 1. Outer bevel frame (castShadow = false for zero shadow map overhead)
         const outerFrame = new THREE.Mesh(
             new THREE.BoxGeometry(wp.pw + 0.048, wp.ph + 0.048, 0.024),
             frameMat
@@ -535,6 +555,10 @@ export class WallpaperManager {
         pg.add(innerBorder);
 
         // 3. High-resolution poster graphic plane (with subtle emissive boost for museum-grade backlit vibrancy)
+        // FIX: side: THREE.DoubleSide ensures the poster artwork is ALWAYS visible
+        // regardless of which side the camera is viewing from. This prevents the
+        // "invisible poster" bug that occurs when the camera briefly exits room bounds
+        // during 360° rotation at maximum zoom.
         const tex = this.loadTexture(wp.url);
         const posterMat = new THREE.MeshStandardMaterial({
             map: tex,
@@ -543,7 +567,8 @@ export class WallpaperManager {
             emissiveIntensity: 0.28,
             roughness: 0.30,
             metalness: 0.04,
-            envMapIntensity: 0.65
+            envMapIntensity: 0.65,
+            side: THREE.DoubleSide   // ← FIX: artwork visible from both sides
         });
 
         const display = new THREE.Mesh(

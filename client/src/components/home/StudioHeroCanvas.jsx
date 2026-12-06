@@ -340,10 +340,15 @@ export default function StudioHeroCanvas({
                 ensureLoopRunning();
             },
             applyZoom: (factor) => {
-                // Smoothly dolly along current camera-to-target vector clamped cleanly between 0.8m and 6.5m
+                // Smoothly dolly along current camera-to-target vector.
+                // FIX: Max distance reduced from 6.5m → 4.2m to keep the camera
+                // safely inside room bounds (walls at ±5m Z, ±5.5m X; orbit target
+                // is offset ~0.3m from room centre). At 4.2m the camera stays well
+                // inside the room at all azimuths, eliminating the poster-backside
+                // bug that appeared when the camera exited through a wall plane.
                 const offset = camera.position.clone().sub(controls.target);
                 const dist = offset.length();
-                const nextDist = THREE.MathUtils.clamp(dist * factor, 0.8, 6.5);
+                const nextDist = THREE.MathUtils.clamp(dist * factor, 0.8, 4.2);
                 offset.setLength(nextDist);
                 camera.position.copy(controls.target).add(offset);
                 tweeningCameraPreset = false;

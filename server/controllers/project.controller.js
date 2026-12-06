@@ -467,26 +467,30 @@ const validateFilePath = (filePath) => {
 
 exports.pushToGitHub = async (req, res) => {
     try {
-        const { token, repoName, branch = 'main', commitMessage } = req.body;
+        const { repoName, branch = 'main', commitMessage } = req.body;
 
-        if (!token || !token.trim()) {
-            return res.status(400).json({ message: 'GitHub Personal Access Token is required' });
-        }
         if (!repoName || !repoName.trim()) {
             return res.status(400).json({ message: 'Repository name is required' });
+        }
+
+        // ── Fetch stored OAuth token from DB ──────────────────────────────────
+        const User = require('../models/user.model.js');
+        const dbUser = await User.findById(req.user._id).select('githubAccessToken githubUsername');
+        if (!dbUser || !dbUser.githubAccessToken) {
+            return res.status(401).json({ message: 'GitHub not connected. Please connect your GitHub account first.', code: 'GITHUB_NOT_CONNECTED' });
         }
 
         const project = await Project.findOne({ _id: req.params.id, owner: req.user._id });
         if (!project) return res.status(404).json({ message: 'Project not found' });
 
-        const cleanToken = token.trim();
+        const cleanToken = dbUser.githubAccessToken;
         const cleanRepo = repoName.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').split('/').pop();
         const targetBranch = (branch || 'main').trim();
 
         const ghHeaders = {
             'Authorization': `Bearer ${cleanToken}`,
             'Accept': 'application/vnd.github+json',
-            'User-Agent': 'GenWeb-AI-Website-Builder',
+            'User-Agent': 'Code2Cloud-AI',
             'X-GitHub-Api-Version': '2022-11-28'
         };
 
@@ -584,7 +588,28 @@ exports.pushToGitHub = async (req, res) => {
             }
         }
 
-        if (baseCommitSha) {
+        // If repo is completely empty (no commit or branch ref exists), initialize it with README.md via Contents API
+        if (!baseCommitSha) {
+            const initReadme = filesMap['README.md'] || `# ${project.name}\n\nBuilt with Code2Cloud`;
+            const initRes = await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/contents/README.md`, {
+                method: 'PUT',
+                headers: ghHeaders,
+                body: JSON.stringify({
+                    message: 'Initialize repository via Code2Cloud',
+                    content: Buffer.from(initReadme).toString('base64'),
+                    branch: targetBranch
+                })
+            });
+            if (initRes.ok) {
+                const initData = await initRes.json();
+                baseCommitSha = initData.commit?.sha;
+                baseTreeSha = initData.commit?.tree?.sha;
+                branchRefRes = { ok: true };
+            }
+            await new Promise(r => setTimeout(r, 800));
+        }
+
+        if (baseCommitSha && !baseTreeSha) {
             const commitRes = await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/git/commits/${baseCommitSha}`, { headers: ghHeaders });
             if (commitRes.ok) {
                 const cData = await commitRes.json();
@@ -595,11 +620,31 @@ exports.pushToGitHub = async (req, res) => {
         // 5. Create Blobs
         const treeItems = [];
         for (const [filePath, content] of Object.entries(filesMap)) {
-            const blobRes = await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/git/blobs`, {
+            let blobRes = await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/git/blobs`, {
                 method: 'POST',
                 headers: ghHeaders,
                 body: JSON.stringify({ content, encoding: 'utf-8' })
             });
+
+            // If 409 Conflict (Git Repository is empty), initialize repo and retry once
+            if (blobRes.status === 409) {
+                await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/contents/README.md`, {
+                    method: 'PUT',
+                    headers: ghHeaders,
+                    body: JSON.stringify({
+                        message: 'Initialize repository via Code2Cloud',
+                        content: Buffer.from(filesMap['README.md'] || `# ${project.name}`).toString('base64'),
+                        branch: targetBranch
+                    })
+                });
+                await new Promise(r => setTimeout(r, 800));
+                blobRes = await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/git/blobs`, {
+                    method: 'POST',
+                    headers: ghHeaders,
+                    body: JSON.stringify({ content, encoding: 'utf-8' })
+                });
+            }
+
             if (blobRes.ok) {
                 const bData = await blobRes.json();
                 treeItems.push({
@@ -655,11 +700,19 @@ exports.pushToGitHub = async (req, res) => {
                 body: JSON.stringify({ sha: newCommit.sha, force: true })
             });
         } else {
-            await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/git/refs`, {
+            const createRefRes = await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/git/refs`, {
                 method: 'POST',
                 headers: ghHeaders,
                 body: JSON.stringify({ ref: `refs/heads/${targetBranch}`, sha: newCommit.sha })
             });
+            if (!createRefRes.ok) {
+                // If 422 (e.g. ref was created by auto_init in the background), force update it via PATCH
+                await fetch(`https://api.github.com/repos/${owner}/${cleanRepo}/git/refs/heads/${targetBranch}`, {
+                    method: 'PATCH',
+                    headers: ghHeaders,
+                    body: JSON.stringify({ sha: newCommit.sha, force: true })
+                });
+            }
         }
 
         githubSyncTotal.inc({ action: 'push', status: 'success' });
@@ -672,6 +725,7 @@ exports.pushToGitHub = async (req, res) => {
             message: `Successfully pushed ${treeItems.length} files to ${owner}/${cleanRepo} (${targetBranch})`
         });
     } catch (err) {
+        console.error('[pushToGitHub Exception]:', err);
         githubSyncTotal.inc({ action: 'push', status: 'error' });
         return res.status(500).json({ message: err.message || 'GitHub push failed' });
     }

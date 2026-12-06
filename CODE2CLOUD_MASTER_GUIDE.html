@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Code2Cloud — Mini Project Technical Master Guide</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 1.6cm 1.4cm 1.6cm 1.4cm;
+  }
+  @page :left {
+    margin-left: 1.8cm;
+    margin-right: 1.2cm;
+  }
+  @page :right {
+    margin-left: 1.8cm;
+    margin-right: 1.2cm;
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #1e293b;
+    line-height: 1.55;
+    font-size: 10pt;
+    margin: 0;
+    padding: 0;
+    background-color: #ffffff;
+  }
+
+  .cover-page {
+    page-break-after: always;
+    break-after: page;
+    min-height: 25cm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: center;
+    padding: 2cm 1cm 1cm 1cm;
+    border: 2px solid #6366f1;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  }
+
+  .page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  h1.main-title {
+    font-size: 24pt;
+    font-weight: 900;
+    color: #1e1b4b;
+    letter-spacing: -0.5px;
+    margin: 0 0 8px 0;
+    text-transform: uppercase;
+  }
+  .sub-title {
+    font-size: 12.5pt;
+    color: #4f46e5;
+    font-weight: 600;
+    margin-bottom: 24px;
+    line-height: 1.4;
+  }
+  .tagline-box {
+    display: inline-block;
+    background: #e0e7ff;
+    color: #3730a3;
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 9pt;
+    font-weight: bold;
+    margin-bottom: 25px;
+    letter-spacing: 0.5px;
+  }
+
+  .college-header {
+    margin-bottom: 20px;
+  }
+  .college-name {
+    font-size: 15pt;
+    font-weight: 800;
+    color: #0f172a;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .dept-name {
+    font-size: 11pt;
+    font-weight: 600;
+    color: #475569;
+    margin-top: 4px;
+  }
+  .affil-name {
+    font-size: 9.5pt;
+    color: #64748b;
+    margin-top: 2px;
+  }
+
+  .team-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    text-align: left;
+    margin: 25px auto;
+    max-width: 90%;
+  }
+  .team-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #6366f1;
+    padding: 10px 14px;
+    border-radius: 6px;
+  }
+  .team-card .name {
+    font-weight: 700;
+    font-size: 10pt;
+    color: #0f172a;
+  }
+  .team-card .roll {
+    font-size: 8.5pt;
+    color: #64748b;
+    font-family: monospace;
+  }
+  .team-card .role {
+    font-size: 8.5pt;
+    color: #4f46e5;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+
+  .guide-box {
+    margin-top: 15px;
+    padding: 12px;
+    background: #f1f5f9;
+    border-radius: 8px;
+    border: 1px dashed #94a3b8;
+    display: inline-block;
+    max-width: 80%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Section Styling */
+  h2.sec-heading {
+    font-size: 14pt;
+    font-weight: 800;
+    color: #1e1b4b;
+    border-bottom: 2px solid #6366f1;
+    padding-bottom: 4px;
+    margin-top: 20px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  h3.sub-heading {
+    font-size: 11.5pt;
+    font-weight: 700;
+    color: #312e81;
+    margin-top: 14px;
+    margin-bottom: 6px;
+  }
+  h4.topic-heading {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin-top: 10px;
+    margin-bottom: 4px;
+  }
+
+  p {
+    margin-top: 0;
+    margin-bottom: 8px;
+    text-align: justify;
+  }
+
+  /* Dual Language Callout Boxes */
+  .hinglish-box {
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-left: 4px solid #16a34a;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin: 10px 0 14px 0;
+    font-size: 9.5pt;
+    color: #166534;
+  }
+  .hinglish-box strong {
+    color: #14532d;
+    display: block;
+    margin-bottom: 4px;
+    font-size: 10pt;
+  }
+
+  .english-box {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #4f46e5;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin: 10px 0 14px 0;
+    font-size: 9.5pt;
+    color: #1e293b;
+  }
+  .english-box strong {
+    color: #312e81;
+    display: block;
+    margin-bottom: 4px;
+    font-size: 10pt;
+  }
+
+  .tip-box {
+    background-color: #fffbeb;
+    border: 1px solid #fde68a;
+    border-left: 4px solid #d97706;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin: 10px 0 14px 0;
+    font-size: 9pt;
+    color: #92400e;
+  }
+  .tip-box strong {
+    color: #78350f;
+    display: block;
+    margin-bottom: 3px;
+  }
+
+  /* Tables */
+  table.tech-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 16px 0;
+    font-size: 8.5pt;
+  }
+  table.tech-table th, table.tech-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 10px;
+    text-align: left;
+  }
+  table.tech-table th {
+    background-color: #f1f5f9;
+    color: #1e293b;
+    font-weight: 700;
+  }
+  table.tech-table tr:nth-child(even) {
+    background-color: #f8fafc;
+  }
+
+  /* Code & Diagram Blocks */
+  pre.code-block {
+    background-color: #0f172a;
+    color: #38bdf8;
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 8pt;
+    line-height: 1.45;
+    overflow-x: auto;
+    margin: 8px 0 12px 0;
+    border: 1px solid #1e293b;
+  }
+
+  .diagram-container {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 14px 0;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  .diagram-caption {
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #475569;
+    margin-top: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .badge-primary { background: #e0e7ff; color: #4338ca; }
+  .badge-success { background: #dcfce7; color: #15803d; }
+  .badge-warning { background: #fef3c7; color: #b45309; }
+</style>
+</head>
+<body>
+
+<!-- ========================================================
+     COVER PAGE
+     ======================================================== -->
+<div class="cover-page">
+  <div class="college-header">
+    <div class="college-name">Birla Institute of Applied Sciences (BIAS), Bhimtal</div>
+    <div class="dept-name">Department of Computer Science & Engineering</div>
+    <div class="affil-name">Affiliated to Veer Madho Singh Bhandari Uttarakhand Technical University (UTU), Dehradun</div>
+  </div>
+
+  <div>
+    <div class="tagline-box">B.TECH CSE VII SEMESTER — MINI PROJECT TECHNICAL COMPREHENSIVE GUIDE</div>
+    <h1 class="main-title">Code2Cloud</h1>
+    <div class="sub-title">An Autonomous Full-Stack Web Application Synthesis Platform with Hybrid Visual-Code Orchestration & Production DevOps Pipelines</div>
+  </div>
+
+  <div>
+    <h3 style="font-size: 11pt; color: #334155; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Project Development Team</h3>
+    <div class="team-grid">
+      <div class="team-card">
+        <div class="name">👑 Lakshita Pandey (Team Leader)</div>
+        <div class="roll">University Roll: 230050101095</div>
+        <div class="role">Lead: System Architecture & Docker Cluster</div>
+      </div>
+      <div class="team-card">
+        <div class="name">💻 Amaan Khan</div>
+        <div class="roll">University Roll: 230050101012</div>
+        <div class="role">Lead: Express API Gateway & Gemini SSE Pipeline</div>
+      </div>
+      <div class="team-card">
+        <div class="name">📝 Anushka Joshi</div>
+        <div class="roll">University Roll: 230050101018</div>
+        <div class="role">Lead: Monaco Editor Buffers & DB Schemas</div>
+      </div>
+      <div class="team-card">
+        <div class="name">⚙️ Harshit Dumka</div>
+        <div class="roll">University Roll: 230050101061</div>
+        <div class="role">Lead: GitHub REST Sync & ZIP Pipelines</div>
+      </div>
+      <div class="team-card" style="grid-column: span 2; width: 60%; margin: 0 auto;">
+        <div class="name">🎨 Bhumika Padiyar</div>
+        <div class="roll">University Roll: 230050101038</div>
+        <div class="role">Lead: Visual DOM Inspector & CSS Sync</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="guide-box">
+    <div style="font-size: 9pt; color: #64748b; font-weight: 600;">PROJECT GUIDED BY</div>
+    <div style="font-size: 11pt; font-weight: 800; color: #0f172a; margin-top: 2px;">🎓 Mr. Hem Bhatt</div>
+    <div style="font-size: 9pt; color: #475569;">Assistant Professor, Department of Computer Science & Engineering</div>
+  </div>
+
+  <div style="font-size: 8.5pt; color: #94a3b8; margin-top: 10px;">
+    Academic Session: 2026–2027 | Live Production URL: <strong>https://code2cloud.online</strong>
+  </div>
+</div>
+
+<!-- ========================================================
+     SECTION 1: EXECUTIVE OVERVIEW & PROBLEM STATEMENT
+     ======================================================== -->
+<h2 class="sec-heading">1. Executive Overview & Problem Statement</h2>
+
+<div class="english-box">
+  <strong>The Dilemma of Commercial AI Web Builders (Bolt.new, Lovable, v0):</strong>
+  <p>Current state-of-the-art AI website builders suffer from four crippling engineering bottlenecks:</p>
+  <ul>
+    <li><strong>Prompt Churn & Token Waste:</strong> Tweaking a 5px margin or changing a button color requires a natural language prompt. The LLM regenerates all 300+ lines of code, burning 1,500+ tokens and costing unnecessary API expenses.</li>
+    <li><strong>Code Regressions:</strong> Full-file re-synthesis frequently wipes state hooks, drops event listeners, and introduces unexpected syntax errors.</li>
+    <li><strong>WebContainer Memory Starvation:</strong> Running a complete Node.js runtime inside client browser tabs consumes 2GB to 4GB of RAM, freezing standard student laptops.</li>
+    <li><strong>Vendor Lock-in:</strong> Users cannot directly sync to GitHub repositories or inspect raw source code without expensive monthly subscriptions.</li>
+  </ul>
+</div>
+
+<div class="hinglish-box">
+  <strong>Aasaan Bhasha Mein Samjhein (Examiner ko kya bolna hai):</strong>
+  <p>Market mein jo commercial AI tools hain jaise <em>Bolt.new</em> ya <em>Lovable</em>, unme ek chhota sa button ka color ya margin change karne ke liye bhi user ko prompt likhna padta hai. Isse AI poora file dobara likhta hai, jisse:</p>
+  <ol>
+    <li>Hazaron AI tokens bekar mein kharch hote hain (Money wastage).</li>
+    <li>Pehle se likha hua working code ya React state break ho jata hai (Bugs).</li>
+    <li>Laptop freeze ho jata hai kyunki browser mein 3-4 GB RAM kharch hoti hai.</li>
+  </ol>
+  <p><strong>Code2Cloud ka solution:</strong> Humne banaya <em>Zero-Token Visual Editor</em> aur <em>Multi-File Monaco IDE</em> jahan user mouse se drag-drop karke bina ek bhi token kharch kiye instant changes kar sakta hai, aur cloud microservices se laptop par load nahi padta!</p>
+</div>
+
+<!-- ========================================================
+     SECTION 2: COMPLETE TECHNOLOGY STACK
+     ======================================================== -->
+<h2 class="sec-heading">2. Comprehensive Technology Stack Architecture</h2>
+
+<table class="tech-table">
+  <thead>
+    <tr>
+      <th>Layer</th>
+      <th>Technologies Used</th>
+      <th>Why Chosen (Architectural Rationale)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Client Frontend</strong></td>
+      <td>React 18, Vite 8, Tailwind CSS, Monaco Editor, Lucide Icons, Motion</td>
+      <td>React 18 provides concurrent rendering; Vite 8 ensures sub-second HMR builds; Monaco Editor provides full VS Code syntax highlighting & multi-file buffers in the browser.</td>
+    </tr>
+    <tr>
+      <td><strong>Backend Gateway</strong></td>
+      <td>Node.js, Express.js, Mongoose ODM, JWT, Server-Sent Events (SSE)</td>
+      <td>Asynchronous non-blocking I/O ideal for handling multiple concurrent LLM token streams. Native SSE avoids heavy WebSocket handshake overhead.</td>
+    </tr>
+    <tr>
+      <td><strong>AI Synthesis Engine</strong></td>
+      <td>Google Gemini 2.0 Flash / Pro API + Synthetic Fallback Generators</td>
+      <td>Gemini 2.0 offers large context windows (1M+ tokens) and rapid streaming. Synthetic engine guarantees 100% synthesis uptime during API outages.</td>
+    </tr>
+    <tr>
+      <td><strong>Database Layer</strong></td>
+      <td>MongoDB Atlas (Replica Set)</td>
+      <td>Flexible document model perfect for storing polymorphic file trees, AST structures, code snapshots, and conversation logs.</td>
+    </tr>
+    <tr>
+      <td><strong>Payments & Billing</strong></td>
+      <td>Razorpay SDK (Node.js & Web Checkout v1)</td>
+      <td>Indian standard payment gateway supporting UPI, RuPay, Netbanking with cryptographic HMAC-SHA256 signature verification.</td>
+    </tr>
+    <tr>
+      <td><strong>DevOps & Infra</strong></td>
+      <td>Docker (Alpine), Nginx Reverse Proxy, AWS EC2 (t3.small), Let's Encrypt SSL</td>
+      <td>3-replica container cluster with least-connection load balancing, automated zero-downtime restarts, and HTTPS termination.</td>
+    </tr>
+    <tr>
+      <td><strong>Telemetry & Monitoring</strong></td>
+      <td>Prometheus & Grafana</td>
+      <td>Scrapes request throughput, container RAM/CPU, and generation latencies with live graphical alerting dashboards.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="hinglish-box">
+  <strong>Tech Stack Viva Explanation (Hinglish):</strong>
+  <p>Examiner agar poochhe: <em>"Aapne yeh tech stack kyun chuna?"</em></p>
+  <ul>
+    <li><strong>React + Monaco Editor:</strong> User ko browser mein hi bilkul VS Code jaisa experience milta hai. File tree, tabs, syntax error highlighting sab in-browser chalta hai.</li>
+    <li><strong>Express + Node.js:</strong> Node.js single-threaded event loop par kaam karta hai, isliye hazaron streaming connections (SSE) ko bina memory crash kiye handle kar leta hai.</li>
+    <li><strong>MongoDB:</strong> Har website alag hoti hai (kisi mein 3 files, kisi mein 15 files). SQL table mein dynamic files store karna mushkil hota hai, jabki MongoDB JSON documents ko natural way mein store karta hai.</li>
+    <li><strong>Docker + Nginx:</strong> 3 backend containers run hote hain. Agar ek container crash ho jaye, toh Nginx bina user ko pata chale doosre container par traffic bhej deta hai (High Availability).</li>
+  </ul>
+</div>
+
+<!-- ========================================================
+     SECTION 3: SYSTEM ARCHITECTURE & DIAGRAM
+     ======================================================== -->
+<div class="page-break"></div>
+<h2 class="sec-heading">3. High-Level System Architecture & Orchestration Pipeline</h2>
+
+<div class="diagram-container">
+  <svg viewBox="0 0 850 420" width="100%" height="320" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, sans-serif;">
+    <!-- Background -->
+    <rect width="850" height="420" fill="#f8fafc" rx="8" />
+    
+    <!-- Client Layer -->
+    <rect x="30" y="40" width="220" height="340" rx="8" fill="#e0e7ff" stroke="#6366f1" stroke-width="2" />
+    <text x="140" y="70" font-size="14" font-weight="bold" fill="#312e81" text-anchor="middle">CLIENT LAYER (SPA)</text>
+    <rect x="50" y="90" width="180" height="45" rx="5" fill="#ffffff" stroke="#a5b4fc" />
+    <text x="140" y="117" font-size="11" font-weight="600" fill="#1e1b4b" text-anchor="middle">Vite React 18 SPA</text>
+    <rect x="50" y="145" width="180" height="45" rx="5" fill="#ffffff" stroke="#a5b4fc" />
+    <text x="140" y="172" font-size="11" font-weight="600" fill="#1e1b4b" text-anchor="middle">Monaco Multi-File IDE</text>
+    <rect x="50" y="200" width="180" height="45" rx="5" fill="#ffffff" stroke="#a5b4fc" />
+    <text x="140" y="227" font-size="11" font-weight="600" fill="#1e1b4b" text-anchor="middle">Visual DOM Inspector</text>
+    <rect x="50" y="255" width="180" height="45" rx="5" fill="#ffffff" stroke="#a5b4fc" />
+    <text x="140" y="282" font-size="11" font-weight="600" fill="#1e1b4b" text-anchor="middle">Sandboxed Preview Iframe</text>
+    <rect x="50" y="310" width="180" height="45" rx="5" fill="#ffffff" stroke="#a5b4fc" />
+    <text x="140" y="337" font-size="11" font-weight="600" fill="#1e1b4b" text-anchor="middle">Razorpay Checkout SDK</text>
+
+    <!-- Arrows Client to LB -->
+    <line x1="250" y1="210" x2="310" y2="210" stroke="#4f46e5" stroke-width="3" stroke-dasharray="4" />
+    <polygon points="315,210 305,205 305,215" fill="#4f46e5" />
+    <text x="280" y="195" font-size="9" font-weight="bold" fill="#4f46e5" text-anchor="middle">HTTPS / SSE</text>
+
+    <!-- Nginx LB -->
+    <rect x="320" y="100" width="140" height="220" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="2" />
+    <text x="390" y="130" font-size="13" font-weight="bold" fill="#065f46" text-anchor="middle">NGINX REVERSE</text>
+    <text x="390" y="148" font-size="13" font-weight="bold" fill="#065f46" text-anchor="middle">PROXY & LB</text>
+    <rect x="335" y="170" width="110" height="35" rx="4" fill="#ffffff" stroke="#6ee7b7" />
+    <text x="390" y="192" font-size="10" font-weight="600" fill="#047857" text-anchor="middle">SSL Termination</text>
+    <rect x="335" y="215" width="110" height="35" rx="4" fill="#ffffff" stroke="#6ee7b7" />
+    <text x="390" y="237" font-size="10" font-weight="600" fill="#047857" text-anchor="middle">Least-Connection</text>
+    <rect x="335" y="260" width="110" height="35" rx="4" fill="#ffffff" stroke="#6ee7b7" />
+    <text x="390" y="282" font-size="10" font-weight="600" fill="#047857" text-anchor="middle">X-Accel-Buffering: no</text>
+
+    <!-- Arrows LB to Cluster -->
+    <line x1="460" y1="180" x2="520" y2="110" stroke="#059669" stroke-width="2" />
+    <polygon points="525,105 515,108 520,117" fill="#059669" />
+    <line x1="460" y1="210" x2="520" y2="210" stroke="#059669" stroke-width="2" />
+    <polygon points="525,210 515,205 515,215" fill="#059669" />
+    <line x1="460" y1="240" x2="520" y2="310" stroke="#059669" stroke-width="2" />
+    <polygon points="525,315 520,303 515,312" fill="#059669" />
+
+    <!-- Backend Cluster -->
+    <rect x="530" y="40" width="140" height="340" rx="8" fill="#fff7ed" stroke="#f97316" stroke-width="2" />
+    <text x="600" y="65" font-size="13" font-weight="bold" fill="#9a3412" text-anchor="middle">EXPRESS CLUSTER</text>
+    
+    <rect x="545" y="80" width="110" height="75" rx="5" fill="#ffffff" stroke="#fdba74" />
+    <text x="600" y="102" font-size="10" font-weight="bold" fill="#c2410c" text-anchor="middle">Backend Node 1</text>
+    <text x="600" y="118" font-size="8.5" fill="#7c2d12" text-anchor="middle">Container :3001</text>
+    <text x="600" y="132" font-size="8" fill="#475569" text-anchor="middle">Gemini SSE Stream</text>
+
+    <rect x="545" y="170" width="110" height="75" rx="5" fill="#ffffff" stroke="#fdba74" />
+    <text x="600" y="192" font-size="10" font-weight="bold" fill="#c2410c" text-anchor="middle">Backend Node 2</text>
+    <text x="600" y="208" font-size="8.5" fill="#7c2d12" text-anchor="middle">Container :3002</text>
+    <text x="600" y="222" font-size="8" fill="#475569" text-anchor="middle">Gemini SSE Stream</text>
+
+    <rect x="545" y="260" width="110" height="75" rx="5" fill="#ffffff" stroke="#fdba74" />
+    <text x="600" y="282" font-size="10" font-weight="bold" fill="#c2410c" text-anchor="middle">Backend Node 3</text>
+    <text x="600" y="298" font-size="8.5" fill="#7c2d12" text-anchor="middle">Container :3003</text>
+    <text x="600" y="312" font-size="8" fill="#475569" text-anchor="middle">Gemini SSE Stream</text>
+
+    <!-- External Services Layer -->
+    <rect x="710" y="40" width="120" height="340" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2" />
+    <text x="770" y="65" font-size="12" font-weight="bold" fill="#334155" text-anchor="middle">CLOUD SERVICES</text>
+
+    <rect x="720" y="85" width="100" height="60" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="770" y="108" font-size="9.5" font-weight="bold" fill="#0284c7" text-anchor="middle">Google Gemini</text>
+    <text x="770" y="124" font-size="8" fill="#0369a1" text-anchor="middle">2.0 Flash / Pro</text>
+
+    <rect x="720" y="160" width="100" height="60" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="770" y="183" font-size="9.5" font-weight="bold" fill="#16a34a" text-anchor="middle">MongoDB Atlas</text>
+    <text x="770" y="199" font-size="8" fill="#15803d" text-anchor="middle">Projects & Files</text>
+
+    <rect x="720" y="235" width="100" height="60" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="770" y="258" font-size="9.5" font-weight="bold" fill="#4f46e5" text-anchor="middle">Razorpay API</text>
+    <text x="770" y="274" font-size="8" fill="#4338ca" text-anchor="middle">HMAC Verify</text>
+
+    <rect x="720" y="310" width="100" height="55" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="770" y="333" font-size="9.5" font-weight="bold" fill="#ea580c" text-anchor="middle">Prometheus</text>
+    <text x="770" y="348" font-size="8" fill="#c2410c" text-anchor="middle">& Grafana</text>
+
+    <!-- Connectors to Cloud -->
+    <line x1="670" y1="115" x2="720" y2="115" stroke="#94a3b8" stroke-width="2" />
+    <line x1="670" y1="190" x2="720" y2="190" stroke="#94a3b8" stroke-width="2" />
+    <line x1="670" y1="265" x2="720" y2="265" stroke="#94a3b8" stroke-width="2" />
+  </svg>
+  <div class="diagram-caption">Figure 1: High-Level System Architecture and Multi-Node Orchestration Topology</div>
+</div>
+
+<!-- ========================================================
+     SECTION 4: DATABASE SCHEMAS & ER DIAGRAM
+     ======================================================== -->
+<div class="page-break"></div>
+<h2 class="sec-heading">4. Complete Database Schemas & Entity-Relationship Architecture</h2>
+
+<p>Code2Cloud utilizes MongoDB with 6 tightly integrated collections designed for high-concurrency document operations, AST versioning, and state persistence.</p>
+
+<table class="tech-table">
+  <thead>
+    <tr>
+      <th>Collection</th>
+      <th>Key Fields & Types</th>
+      <th>Indexes</th>
+      <th>Architectural Purpose</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>users</strong></td>
+      <td>
+        <code>userName</code>: String<br>
+        <code>email</code>: String (unique)<br>
+        <code>plan</code>: 'free' | 'pro' | 'enterprise'<br>
+        <code>credits</code>: Number (default 100)<br>
+        <code>lastOrderId</code>, <code>lastPaymentId</code>: String
+      </td>
+      <td><code>email: 1</code> (unique)<br><code>firebaseUid: 1</code> (sparse)</td>
+      <td>Manages user authentication, credit deductions, subscription tiers, and payment receipts from Razorpay.</td>
+    </tr>
+    <tr>
+      <td><strong>projects</strong></td>
+      <td>
+        <code>owner</code>: ObjectId (ref: User)<br>
+        <code>name</code>: String (max: 100)<br>
+        <code>framework</code>: 'html' | 'react' | 'vue'<br>
+        <code>status</code>: 'draft' | 'generating' | 'published'<br>
+        <code>deploymentUrl</code>: String
+      </td>
+      <td><code>owner: 1, updatedAt: -1</code><br><code>owner: 1, name: 1</code></td>
+      <td>The root project entity containing project metadata, framework configurations, and public domain hosting routes.</td>
+    </tr>
+    <tr>
+      <td><strong>projectfiles</strong></td>
+      <td>
+        <code>project</code>: ObjectId (ref: Project)<br>
+        <code>path</code>: String (e.g. 'src/App.jsx')<br>
+        <code>content</code>: String (Source code)<br>
+        <code>language</code>: String<br>
+        <code>sizeBytes</code>: Number
+      </td>
+      <td><code>project: 1, path: 1</code> (compound unique)</td>
+      <td>Stores individual source files belonging to each project. Allows independent file querying and incremental patching.</td>
+    </tr>
+    <tr>
+      <td><strong>projectversions</strong></td>
+      <td>
+        <code>project</code>: ObjectId (ref: Project)<br>
+        <code>label</code>: String<br>
+        <code>snapshot</code>: Array of { path, content, language }<br>
+        <code>triggeredBy</code>: 'user' | 'ai' | 'deploy'<br>
+        <code>prompt</code>: String
+      </td>
+      <td><code>project: 1, createdAt: -1</code></td>
+      <td>Immutable point-in-time snapshots of the entire codebase. Powers instant 1-click version rollbacks.</td>
+    </tr>
+    <tr>
+      <td><strong>conversations</strong></td>
+      <td>
+        <code>project</code>: ObjectId (ref: Project)<br>
+        <code>owner</code>: ObjectId (ref: User)<br>
+        <code>messages</code>: Array of { role, content, filesChanged, tokenUsage }
+      </td>
+      <td><code>project: 1, owner: 1</code> (unique)</td>
+      <td>Maintains context history for multi-turn iterative prompting and refinement dialogues.</td>
+    </tr>
+    <tr>
+      <td><strong>templates</strong></td>
+      <td>
+        <code>name</code>, <code>slug</code> (unique)<br>
+        <code>category</code>: 'saas' | 'portfolio' | 'ecommerce'<br>
+        <code>files</code>: Array of { path, content, language }<br>
+        <code>featured</code>: Boolean
+      </td>
+      <td><code>category: 1, featured: -1</code></td>
+      <td>Pre-compiled curated full-stack templates available for instantaneous 1-click workspace instantiation.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="diagram-container">
+  <svg viewBox="0 0 820 280" width="100%" height="220" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, sans-serif;">
+    <rect width="820" height="280" fill="#f8fafc" rx="8" />
+
+    <!-- User Box -->
+    <rect x="30" y="40" width="140" height="180" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="2" />
+    <rect x="30" y="40" width="140" height="30" rx="6" fill="#3b82f6" />
+    <text x="100" y="60" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">USER</text>
+    <text x="40" y="90" font-size="9" fill="#1e3a8a">🔑 _id: ObjectId</text>
+    <text x="40" y="110" font-size="9" fill="#1e3a8a">📧 email: String</text>
+    <text x="40" y="130" font-size="9" fill="#1e3a8a">💎 plan: String</text>
+    <text x="40" y="150" font-size="9" fill="#1e3a8a">⚡ credits: Number</text>
+    <text x="40" y="170" font-size="9" fill="#1e3a8a">💳 lastPaymentId</text>
+    <text x="40" y="190" font-size="9" fill="#1e3a8a">🔄 billingCycle</text>
+
+    <!-- Relation User -> Project -->
+    <line x1="170" y1="110" x2="240" y2="110" stroke="#3b82f6" stroke-width="2" />
+    <text x="205" y="100" font-size="9" font-weight="bold" fill="#1d4ed8" text-anchor="middle">1 : N</text>
+
+    <!-- Project Box -->
+    <rect x="240" y="40" width="150" height="180" rx="6" fill="#fdf4ff" stroke="#d946ef" stroke-width="2" />
+    <rect x="240" y="40" width="150" height="30" rx="6" fill="#d946ef" />
+    <text x="315" y="60" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">PROJECT</text>
+    <text x="250" y="90" font-size="9" fill="#701a75">🔑 _id: ObjectId</text>
+    <text x="250" y="110" font-size="9" fill="#701a75">🔗 owner: User._id</text>
+    <text x="250" y="130" font-size="9" fill="#701a75">🏷️ name: String</text>
+    <text x="250" y="150" font-size="9" fill="#701a75">⚙️ framework: Enum</text>
+    <text x="250" y="170" font-size="9" fill="#701a75">🌐 deploymentUrl</text>
+    <text x="250" y="190" font-size="9" fill="#701a75">🕒 lastEditedAt</text>
+
+    <!-- Relations from Project -->
+    <line x1="390" y1="80" x2="460" y2="50" stroke="#d946ef" stroke-width="2" />
+    <line x1="390" y1="130" x2="460" y2="130" stroke="#d946ef" stroke-width="2" />
+    <line x1="390" y1="180" x2="460" y2="210" stroke="#d946ef" stroke-width="2" />
+
+    <!-- ProjectFile Box -->
+    <rect x="460" y="15" width="160" height="90" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="2" />
+    <rect x="460" y="15" width="160" height="25" rx="6" fill="#22c55e" />
+    <text x="540" y="32" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">PROJECT_FILE (1:N)</text>
+    <text x="470" y="55" font-size="8.5" fill="#14532d">🔗 project: Project._id</text>
+    <text x="470" y="70" font-size="8.5" fill="#14532d">📁 path: String (Index)</text>
+    <text x="470" y="85" font-size="8.5" fill="#14532d">📄 content: String (Source)</text>
+
+    <!-- ProjectVersion Box -->
+    <rect x="460" y="115" width="160" height="80" rx="6" fill="#fffbeb" stroke="#f59e0b" stroke-width="2" />
+    <rect x="460" y="115" width="160" height="25" rx="6" fill="#f59e0b" />
+    <text x="540" y="132" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">PROJECT_VERSION (1:N)</text>
+    <text x="470" y="155" font-size="8.5" fill="#78350f">🔗 project: Project._id</text>
+    <text x="470" y="170" font-size="8.5" fill="#78350f">📸 snapshot: [Files Array]</text>
+    <text x="470" y="185" font-size="8.5" fill="#78350f">🕒 createdAt: Date</text>
+
+    <!-- Conversation Box -->
+    <rect x="460" y="205" width="160" height="65" rx="6" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="2" />
+    <rect x="460" y="205" width="160" height="22" rx="6" fill="#8b5cf6" />
+    <text x="540" y="221" font-size="10.5" font-weight="bold" fill="#ffffff" text-anchor="middle">CONVERSATION (1:1)</text>
+    <text x="470" y="240" font-size="8.5" fill="#4c1d95">🔗 project: Project._id</text>
+    <text x="470" y="255" font-size="8.5" fill="#4c1d95">💬 messages: [Role, Text]</text>
+
+    <!-- Template Box -->
+    <rect x="660" y="80" width="140" height="110" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="2" />
+    <rect x="660" y="80" width="140" height="25" rx="6" fill="#64748b" />
+    <text x="730" y="97" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">TEMPLATE</text>
+    <text x="670" y="120" font-size="8.5" fill="#334155">🏷️ name: String</text>
+    <text x="670" y="135" font-size="8.5" fill="#334155">📂 category: Enum</text>
+    <text x="670" y="150" font-size="8.5" fill="#334155">📦 files: [TemplateFiles]</text>
+    <text x="670" y="165" font-size="8.5" fill="#334155">⭐ featured: Boolean</text>
+  </svg>
+  <div class="diagram-caption">Figure 2: MongoDB Entity-Relationship Architecture (ERD)</div>
+</div>
+
+<div class="hinglish-box">
+  <strong>Database Schema Samajhne Ka Tarika:</strong>
+  <ul>
+    <li>Ek <strong>User</strong> ke paas multiple <strong>Projects</strong> ho sakte hain (1:N relationship).</li>
+    <li>Har Project ke andar multiple <strong>ProjectFiles</strong> hote hain (jaise <code>index.html</code>, <code>src/App.jsx</code>, <code>styles.css</code>). Har file ka unique path hota hai.</li>
+    <li>Jab bhi user ya AI koi naya change karta hai, system automatically purani state ka ek photo kheench leta hai, jisko hum <strong>ProjectVersion</strong> bolte hain (Snapshot). Isse user kabhi bhi "Rollback" kar sakta hai.</li>
+    <li>User ke prompts aur AI ke replies <strong>Conversation</strong> collection mein save hote hain taaki chat history lost na ho.</li>
+  </ul>
+</div>
+
+<!-- ========================================================
+     SECTION 5: WHAT IS THE SSE PIPELINE? (DEEP DIVE)
+     ======================================================== -->
+<div class="page-break"></div>
+<h2 class="sec-heading">5. What is the SSE Pipeline? (Deep Technical Walkthrough)</h2>
+
+<div class="english-box">
+  <strong>Definition & Technical Mechanics:</strong>
+  <p><strong>SSE (Server-Sent Events)</strong> is an HTTP-based standard that allows a web server to continuously push real-time data events down to the client browser over a single, long-lived HTTP connection using the MIME type <code>text/event-stream</code>.</p>
+</div>
+
+<table class="tech-table">
+  <thead>
+    <tr>
+      <th>Comparison Metric</th>
+      <th>Server-Sent Events (SSE) <span class="badge badge-success">Chosen</span></th>
+      <th>WebSockets</th>
+      <th>HTTP Long Polling</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Directionality</strong></td>
+      <td>Unidirectional (Server to Client)</td>
+      <td>Bidirectional (Full Duplex)</td>
+      <td>Unidirectional (Request-Response loop)</td>
+    </tr>
+    <tr>
+      <td><strong>Protocol & Transport</strong></td>
+      <td>Standard HTTP / HTTP/2</td>
+      <td>Custom <code>ws://</code> / <code>wss://</code> handshake</td>
+      <td>Repeated standard HTTP requests</td>
+    </tr>
+    <tr>
+      <td><strong>Nginx & Proxy Friendly</strong></td>
+      <td>100% Native (requires only <code>X-Accel-Buffering: no</code>)</td>
+      <td>Requires upgrade headers & stateful proxy maps</td>
+      <td>High overhead; opens and closes sockets</td>
+    </tr>
+    <tr>
+      <td><strong>Reconnection</strong></td>
+      <td>Built-in automatic reconnection</td>
+      <td>Must be manually implemented in JS</td>
+      <td>Manual loop execution</td>
+    </tr>
+    <tr>
+      <td><strong>Why Best for AI Code</strong></td>
+      <td>LLM generates tokens in one direction; zero overhead.</td>
+      <td>Overkill for unidirectional generation streams.</td>
+      <td>Too slow; token-by-token streaming is impossible.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 class="sub-heading">5.1 The 4-Step Technical Lifecycle of Code2Cloud's SSE Stream:</h3>
+
+<pre class="code-block">
+1. CLIENT HANDSHAKE INITIATION:
+   Browser POST /api/generate with { prompt, framework } and Bearer JWT.
+
+2. EXPRESS RESPONSE HEADERS SETUP:
+   res.writeHead(200, {
+       'Content-Type': 'text/event-stream',
+       'Cache-Control': 'no-cache',
+       'Connection': 'keep-alive',
+       'X-Accel-Buffering': 'no'  <-- CRITICAL: Tells Nginx not to buffer tokens!
+   });
+
+3. STREAMING EVENT EMISSION FORMAT:
+   const sendEvent = (event, data) => {
+       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+   };
+
+   - Step A: sendEvent('status', { message: 'Analyzing prompt...', step: 1 });
+   - Step B: sendEvent('status', { message: 'Synthesizing bespoke design system...', step: 2 });
+   - Step C: sendEvent('file', { path: 'src/App.jsx', content: '...', language: 'javascript' });
+   - Step D: sendEvent('complete', { projectId: '...', summary: '...', tokens: 1840 });
+
+4. STREAM TERMINATION:
+   res.end();
+</pre>
+
+<div class="diagram-container">
+  <svg viewBox="0 0 800 240" width="100%" height="200" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, sans-serif;">
+    <rect width="800" height="240" fill="#f8fafc" rx="8" />
+
+    <!-- Actors -->
+    <rect x="50" y="15" width="100" height="30" rx="4" fill="#6366f1" />
+    <text x="100" y="35" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Browser (Client)</text>
+
+    <rect x="350" y="15" width="110" height="30" rx="4" fill="#059669" />
+    <text x="405" y="35" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Express Gateway</text>
+
+    <rect x="650" y="15" width="100" height="30" rx="4" fill="#ea580c" />
+    <text x="700" y="35" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Google Gemini AI</text>
+
+    <!-- Lifelines -->
+    <line x1="100" y1="45" x2="100" y2="230" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4" />
+    <line x1="405" y1="45" x2="405" y2="230" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4" />
+    <line x1="700" y1="45" x2="700" y2="230" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4" />
+
+    <!-- Step 1: POST /api/generate -->
+    <line x1="100" y1="70" x2="400" y2="70" stroke="#4f46e5" stroke-width="2" />
+    <polygon points="405,70 395,65 395,75" fill="#4f46e5" />
+    <text x="250" y="65" font-size="9" font-weight="bold" fill="#4f46e5" text-anchor="middle">1. POST /api/generate { prompt }</text>
+
+    <!-- Step 2: 200 text/event-stream -->
+    <line x1="405" y1="95" x2="105" y2="95" stroke="#059669" stroke-width="2" stroke-dasharray="2" />
+    <polygon points="100,95 110,90 110,100" fill="#059669" />
+    <text x="250" y="90" font-size="9" fill="#059669" text-anchor="middle">2. HTTP 200 (text/event-stream, X-Accel-Buffering: no)</text>
+
+    <!-- Step 3: Call Gemini API -->
+    <line x1="405" y1="120" x2="695" y2="120" stroke="#ea580c" stroke-width="2" />
+    <polygon points="700,120 690,115 690,125" fill="#ea580c" />
+    <text x="550" y="115" font-size="9" fill="#ea580c" text-anchor="middle">3. generateContentStream(prompt)</text>
+
+    <!-- Step 4: Stream Tokens -->
+    <line x1="695" y1="145" x2="410" y2="145" stroke="#ea580c" stroke-width="2" stroke-dasharray="2" />
+    <polygon points="405,145 415,140 415,150" fill="#ea580c" />
+    <text x="550" y="140" font-size="9" fill="#ea580c" text-anchor="middle">4. Token Chunks Stream</text>
+
+    <!-- Step 5: event: status & file -->
+    <line x1="405" y1="170" x2="105" y2="170" stroke="#059669" stroke-width="2" />
+    <polygon points="100,170 110,165 110,175" fill="#059669" />
+    <text x="250" y="165" font-size="9" font-weight="bold" fill="#059669" text-anchor="middle">5. event: file { path: 'src/App.jsx', content: '...' }</text>
+
+    <!-- Step 6: event: complete -->
+    <line x1="405" y1="200" x2="105" y2="200" stroke="#059669" stroke-width="2" />
+    <polygon points="100,200 110,195 110,205" fill="#059669" />
+    <text x="250" y="195" font-size="9" font-weight="bold" fill="#059669" text-anchor="middle">6. event: complete { projectId, tokens, summary }</text>
+  </svg>
+  <div class="diagram-caption">Figure 3: Server-Sent Events (SSE) Streaming Sequence Diagram</div>
+</div>
+
+<div class="hinglish-box">
+  <strong>SSE Pipeline Ko Viva Mein Kaise Explain Karein (Examiner Impress Guarantee):</strong>
+  <p><em>"Sir, standard HTTP mein jab client request bhejta hai, toh response aane tak wait karna padta hai. Agar website generate hone mein 15 second lagenge, toh screen freeze rahegi aur user ko lagega site atak gayi."</em></p>
+  <p><em>"Isliye humne <strong>Server-Sent Events (SSE)</strong> use kiya. SSE mein connection ek baar open hota hai aur server lagataar real-time events push karta hai:"</em></p>
+  <ul>
+    <li>Pehle event mein server bolta hai: <code>status: Analyzing prompt...</code> (Progress bar 25%)</li>
+    <li>Doosre event mein code ke files aane lagte hain: <code>file: index.html</code>, phir <code>file: src/App.jsx</code> (Monaco editor mein live code type hota dikhta hai!)</li>
+    <li>Last event mein <code>complete</code> signal aata hai aur preview iframe automatically compile hokar live chal padta hai!</li>
+  </ul>
+  <p><strong>Examiner Poochhe: WebSockets kyun nahi use kiya?</strong><br>
+  <em>"Sir, AI code generation mein data sirf ek hi taraf behta hai (Server se Client). WebSockets bidirectional hota hai aur usme extra protocol overhead hota hai. SSE normal HTTP/2 par chalta hai, Nginx par asani se configure hota hai, aur connection tutne par browser khud ba khud reconnect kar leta hai!"</em></p>
+</div>
+
+<!-- ========================================================
+     SECTION 6: ZERO-TOKEN VISUAL DOM EDITOR
+     ======================================================== -->
+<div class="page-break"></div>
+<h2 class="sec-heading">6. Zero-Token Visual DOM Editor & Bi-Directional Synchronizer</h2>
+
+<div class="english-box">
+  <strong>Core Innovation of Code2Cloud:</strong>
+  <p>Traditional AI builders force users to prompt the LLM for every minor cosmetic change. Code2Cloud introduces an in-place, direct-manipulation Visual DOM Inspector embedded inside the live preview sandboxed iframe.</p>
+</div>
+
+<div class="diagram-container">
+  <svg viewBox="0 0 800 220" width="100%" height="180" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, sans-serif;">
+    <rect width="800" height="220" fill="#f8fafc" rx="8" />
+
+    <!-- Visual Editor Box -->
+    <rect x="40" y="30" width="220" height="150" rx="6" fill="#fdf4ff" stroke="#c026d3" stroke-width="2" />
+    <text x="150" y="55" font-size="12" font-weight="bold" fill="#86198f" text-anchor="middle">VISUAL DOM INSPECTOR</text>
+    <text x="55" y="80" font-size="9" fill="#701a75">• Mouse Drag & Resize Handles</text>
+    <text x="55" y="100" font-size="9" fill="#701a75">• Flow vs. Free Positioning</text>
+    <text x="55" y="120" font-size="9" fill="#701a75">• Color, Padding & Font Controls</text>
+    <text x="55" y="140" font-size="9" fill="#701a75">• Zero Token Cost (Local DOM)</text>
+    <text x="55" y="160" font-size="8.5" font-weight="bold" fill="#15803d">⚡ Latency: &lt; 16ms (60 FPS)</text>
+
+    <!-- Bidirectional Bridge -->
+    <rect x="300" y="65" width="200" height="80" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="2" />
+    <text x="400" y="90" font-size="11" font-weight="bold" fill="#1e3a8a" text-anchor="middle">postMessage BRIDGE</text>
+    <text x="400" y="110" font-size="8.5" fill="#1d4ed8" text-anchor="middle">GENWEB_UPDATE_STYLE</text>
+    <text x="400" y="125" font-size="8.5" fill="#1d4ed8" text-anchor="middle">GENWEB_DOM_TREE</text>
+
+    <!-- Connectors -->
+    <line x1="260" y1="95" x2="300" y2="95" stroke="#4f46e5" stroke-width="2" />
+    <line x1="300" y1="115" x2="260" y2="115" stroke="#4f46e5" stroke-width="2" />
+    <line x1="500" y1="95" x2="540" y2="95" stroke="#4f46e5" stroke-width="2" />
+    <line x1="540" y1="115" x2="500" y2="115" stroke="#4f46e5" stroke-width="2" />
+
+    <!-- Monaco Code Editor Box -->
+    <rect x="540" y="30" width="220" height="150" rx="6" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+    <text x="650" y="55" font-size="12" font-weight="bold" fill="#14532d" text-anchor="middle">MONACO IDE BUFFER</text>
+    <text x="555" y="80" font-size="9" fill="#166534">• AST / JSX Attribute Parsing</text>
+    <text x="555" y="100" font-size="9" fill="#166534">• CSS Class Replacement</text>
+    <text x="555" y="120" font-size="9" fill="#166534">• Instant Undo / Redo History</text>
+    <text x="555" y="140" font-size="9" fill="#166534">• File System Auto-Save</text>
+    <text x="555" y="160" font-size="8.5" font-weight="bold" fill="#15803d">💾 Sync to MongoDB</text>
+  </svg>
+  <div class="diagram-caption">Figure 4: Bi-Directional Visual-Code Synchronization Architecture</div>
+</div>
+
+<div class="hinglish-box">
+  <strong>Visual Editor Ka Technical Magic (Hinglish):</strong>
+  <p>Jab user live preview mein kisi button par click karke usko drag karta hai ya color badalta hai:</p>
+  <ol>
+    <li>Iframe ke andar ka script element ki nayi position ya CSS style capture karta hai.</li>
+    <li>Yeh change <code>window.parent.postMessage()</code> ke zariye main Code2Cloud window ko bheja jata hai.</li>
+    <li>Main window bina AI ko call kiye (0 tokens!), Monaco editor mein us component ke Tailwind CSS classes ko turant replace kar deti hai.</li>
+    <li>Aur file MongoDB mein update ho jaati hai! Isse user ko Webflow jaisa visual drag-drop milta hai aur developer ko clean React code!</li>
+  </ol>
+</div>
+
+<!-- ========================================================
+     SECTION 7: DEVOPS, LOAD BALANCING & AWS DEPLOYMENT
+     ======================================================== -->
+<h2 class="sec-heading">7. Production DevOps, Load Balancing & AWS EC2 Topology</h2>
+
+<table class="tech-table">
+  <thead>
+    <tr>
+      <th>Server Node</th>
+      <th>Public IP / Domain</th>
+      <th>Container Runtime</th>
+      <th>Role & Responsibility</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Frontend Server</strong></td>
+      <td><code>54.147.61.196</code> (code2cloud.online)</td>
+      <td><code>code2cloud-frontend</code> (Nginx:alpine)</td>
+      <td>Serves optimized React SPA on ports 80/443; terminates SSL certificates via Let's Encrypt; proxies <code>/api/*</code> to Backend LB.</td>
+    </tr>
+    <tr>
+      <td><strong>Backend Gateway & LB</strong></td>
+      <td><code>44.222.152.20:3000</code></td>
+      <td><code>code2cloud-backend-lb</code> (Nginx:alpine)</td>
+      <td>Listens on port 3000; distributes incoming API traffic across 3 Express containers using <code>least_conn</code> algorithm; sets <code>proxy_buffering off</code> for SSE.</td>
+    </tr>
+    <tr>
+      <td><strong>Backend Cluster Node 1</strong></td>
+      <td>Internal Port 3001</td>
+      <td><code>code2cloud-backend-1</code> (Node:20-alpine)</td>
+      <td>Executes Express API, Gemini SSE stream, project file CRUD, and compilation pipelines.</td>
+    </tr>
+    <tr>
+      <td><strong>Backend Cluster Node 2</strong></td>
+      <td>Internal Port 3002</td>
+      <td><code>code2cloud-backend-2</code> (Node:20-alpine)</td>
+      <td>Stateless backend replica for high availability and failover.</td>
+    </tr>
+    <tr>
+      <td><strong>Backend Cluster Node 3</strong></td>
+      <td>Internal Port 3003</td>
+      <td><code>code2cloud-backend-3</code> (Node:20-alpine)</td>
+      <td>Stateless backend replica for load distribution.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ========================================================
+     SECTION 8: RAZORPAY BILLING & CRYPTOGRAPHIC SECURITY
+     ======================================================== -->
+<div class="page-break"></div>
+<h2 class="sec-heading">8. Billing Architecture & Razorpay Cryptographic Security</h2>
+
+<div class="english-box">
+  <strong>End-to-End Cryptographic Verification Flow:</strong>
+  <p>Code2Cloud implements a 3-step secure payment verification pipeline:</p>
+  <ol>
+    <li><strong>Order Creation:</strong> Server validates selected plan (e.g. Pro ₹799/mo) and converts price to integer paise (<code>79,900 paise</code>). Calls Razorpay REST API to create an authenticated order.</li>
+    <li><strong>Client Checkout Modal:</strong> Razorpay Checkout SDK opens modal on the client with <code>order_id</code> and <code>key_id</code>. (Secret key is strictly kept private on the backend).</li>
+    <li><strong>Cryptographic Signature Verification:</strong> Upon payment completion, Razorpay returns <code>razorpay_order_id</code>, <code>razorpay_payment_id</code>, and <code>razorpay_signature</code>. The backend verifies authenticity using HMAC-SHA256:
+      <pre class="code-block" style="margin: 6px 0;">
+const expectedSignature = crypto
+    .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+    .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+    .digest('hex');
+
+if (expectedSignature === razorpay_signature) {
+    // Verified authentic! Upgrade user plan & add 500 credits.
+}
+      </pre>
+    </li>
+  </ol>
+</div>
+
+<div class="hinglish-box">
+  <strong>Test Mode vs. Live Mode (Google Pay Issue Explained):</strong>
+  <p><strong>Examiner Question:</strong> <em>"Payment gateway kaise integrate kiya hai?"</em></p>
+  <p><em>"Sir, humne Razorpay API integrate kiya hai. Security ke liye client par sirf public Key ID bhejte hain, jabki HMAC-SHA256 cryptographic verification hamesha backend par hota hai taaki koi client fake payment inject na kar sake."</em></p>
+  <p><strong>Note on Test Mode UPI:</strong> Razorpay Test Mode mein bank accounts connect nahi hote, isliye real GPay app test QR code ko 'Invalid UPI ID' bolti hai. Test mode mein <code>success@razorpay</code> ya domestic RuPay test card (<code>6527 6589 0000 1005</code>) se bina paise kate 100% flow verify hota hai!</p>
+</div>
+
+<!-- ========================================================
+     SECTION 9: PRESENTATION & SYNOPSIS VIVA Q&A
+     ======================================================== -->
+<h2 class="sec-heading">9. Mini Project Viva Q&A — Top 10 Technical Questions & Answers</h2>
+
+<div class="english-box" style="margin-bottom: 8px;">
+  <strong>Q1: What is the core USP of Code2Cloud over Bolt.new or Lovable?</strong>
+  <p><strong>Answer:</strong> Code2Cloud provides a <em>Hybrid Visual-Code Orchestration</em> model with a Zero-Token Visual DOM Editor. While Bolt and Lovable burn expensive AI tokens for every minor 5px styling tweak, Code2Cloud allows direct mouse manipulation that updates the underlying React code locally with zero token cost and sub-16ms latency.</p>
+</div>
+
+<div class="english-box" style="margin-bottom: 8px;">
+  <strong>Q2: Why did you choose Server-Sent Events (SSE) instead of WebSockets?</strong>
+  <p><strong>Answer:</strong> AI code streaming is strictly unidirectional (Server pushing tokens to Client). WebSockets introduce bidirectional framing overhead, stateful socket management, and complex proxy configuration. SSE works over standard HTTP/2, integrates seamlessly with Nginx using <code>X-Accel-Buffering: no</code>, and has native automatic browser reconnection.</p>
+</div>
+
+<div class="english-box" style="margin-bottom: 8px;">
+  <strong>Q3: How do you guarantee 100% synthesis uptime if the LLM API goes down?</strong>
+  <p><strong>Answer:</strong> We engineered an offline Synthetic Domain Fallback Engine (<code>syntheticGenerator.js</code>). If Google Gemini hits rate limits or network timeout, the backend seamlessly falls back to 12+ pre-compiled industry domain templates (SaaS, eCommerce, Healthcare, Agency) with responsive Tailwind components, ensuring the user always receives working code.</p>
+</div>
+
+<div class="english-box" style="margin-bottom: 8px;">
+  <strong>Q4: Why MongoDB instead of PostgreSQL or MySQL?</strong>
+  <p><strong>Answer:</strong> Generated web projects are fundamentally polymorphic file trees (HTML, JSX, CSS, JSON). Storing hierarchical, variable-length files and point-in-time snapshot arrays is a natural fit for MongoDB's BSON document model. It enables single-query bulk upserts (<code>ProjectFile.bulkWrite</code>) without rigid relational joins.</p>
+</div>
+
+<div class="english-box" style="margin-bottom: 8px;">
+  <strong>Q5: How does your load-balanced Docker cluster handle node failure?</strong>
+  <p><strong>Answer:</strong> We deploy 3 stateless Express containers behind an Nginx reverse proxy configured with the <code>least_conn</code> algorithm. Nginx actively monitors backend container health. If one container terminates or becomes unresponsive, Nginx automatically reroutes traffic to the surviving healthy replicas with zero user downtime.</p>
+</div>
+
+<div class="hinglish-box">
+  <strong>Viva Tips for Amaan & Team:</strong>
+  <ul>
+    <li>Confidence se bolna hai: <em>"Sir, Code2Cloud sirf ek AI generator nahi hai, yeh ek production-ready Cloud IDE aur automated deployment platform hai jo live domain (code2cloud.online) par AWS EC2 par chal raha hai!"</em></li>
+    <li>Amaan's specific role: <em>"Mera main contribution Express API Gateway, Gemini AI streaming pipeline, Server-Sent Events (SSE) architecture, aur Razorpay payment verification par raha hai."</em></li>
+  </ul>
+</div>
+
+</body>
+</html>

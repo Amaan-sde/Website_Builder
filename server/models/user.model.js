@@ -54,6 +54,19 @@ const userSchema = new mongoose.Schema({
         type: String,
         enum: ['monthly', 'annual'],
         default: 'monthly'
+    },
+    // GitHub OAuth integration
+    githubAccessToken: {
+        type: String,
+        default: null
+    },
+    githubUsername: {
+        type: String,
+        default: null
+    },
+    githubConnectedAt: {
+        type: Date,
+        default: null
     }
 }, { timestamps: true });
 

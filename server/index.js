@@ -15,6 +15,7 @@ const projectRouter = require('./routes/project.routes.js');
 const generateRouter = require('./routes/generate.routes.js');
 const templateRouter = require('./routes/template.routes.js');
 const billingRouter = require('./routes/billing.routes.js');
+const githubRouter = require('./routes/github.routes.js');
 const deployCtrl = require('./controllers/deploy.controller.js');
 
 const app = express();
@@ -131,6 +132,7 @@ app.use('/api/projects', projectRouter);
 app.use('/api/generate', generateLimiter, generateRouter);
 app.use('/api/templates', templateRouter);
 app.use('/api/billing', billingRouter);
+app.use('/api/github', githubRouter);
 
 app.use((err, req, res, next) => {
     const status = err.status || 500;

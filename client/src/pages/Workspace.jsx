@@ -1339,6 +1339,21 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
         text.innerText = (e.message || 'Syntax/runtime error') + (e.lineno ? '\\nLine: ' + e.lineno + ':' + e.colno : '');
       }
     });
+
+    // Intercept Babel compilation / JSX syntax errors so preview never fails into a black void
+    const _origConsoleError = console.error;
+    console.error = function() {
+      _origConsoleError.apply(console, arguments);
+      const msg = Array.from(arguments).map(a => typeof a === 'object' && a?.message ? a.message : String(a)).join(' ');
+      if (msg.includes('SyntaxError') || msg.includes('ParseError') || msg.includes('Babel') || msg.includes('Adjacent JSX') || msg.includes('Unexpected token')) {
+        const banner = document.getElementById('compile-error-banner');
+        const text = document.getElementById('compile-error-text');
+        if (banner && text) {
+          banner.style.display = 'block';
+          text.innerText = msg;
+        }
+      }
+    };
   </script>
 
   <script type="text/babel">
@@ -1453,6 +1468,10 @@ const bundlePreviewHtml = (fileContentsMap, framework) => {
     window.primary = '#6366f1';
     window.secondary = '#a855f7';
     window.brand = 'Nexus AI';
+    window.billing = 'monthly';
+    window.billingCycle = 'monthly';
+    const billing = 'monthly';
+    const billingCycle = 'monthly';
 
     class ErrorBoundary extends React.Component {
       constructor(props) {
@@ -1739,7 +1758,11 @@ export default function Workspace() {
     // GitHub Integration State
     const [showGithubModal, setShowGithubModal] = useState(false);
     const [githubTab, setGithubTab] = useState('push');
-    const [githubToken, setGithubToken] = useState(() => localStorage.getItem('genweb_gh_token') || '');
+    // GitHub OAuth state — no PAT stored client-side
+    const [githubConnected, setGithubConnected] = useState(false);
+    const [githubOAuthUsername, setGithubOAuthUsername] = useState(null);
+    const [githubOAuthChecked, setGithubOAuthChecked] = useState(false);
+    const [githubConnecting, setGithubConnecting] = useState(false);
     const [githubRepoName, setGithubRepoName] = useState('');
     const [githubBranch, setGithubBranch] = useState('main');
     const [githubCommitMsg, setGithubCommitMsg] = useState('feat: update website components via Code2Cloud');
@@ -2403,30 +2426,83 @@ export default function Workspace() {
             }
 
             const newClassString = classes.join(' ');
-            if (origElemData?.className && code.includes(origElemData.className)) {
-                code = code.replace(origElemData.className, newClassString);
-            } else if (origElemData?.text && code.includes(origElemData.text)) {
-                const textIdx = code.indexOf(origElemData.text);
+            
+            // PRECISE TARGET ELEMENT REPLACEMENT:
+            // Never replace generic short classnames globally across the file!
+            let updated = false;
+            const targetTag = origElemData?.tagName?.toLowerCase() || selectedElement?.tagName?.toLowerCase();
+            const targetText = origElemData?.text?.trim() || selectedElement?.text?.trim();
+            const targetHref = origElemData?.href || selectedElement?.href;
+            const origClass = origElemData?.className?.trim();
+
+            // Strategy 1: Match by Tag + Text Content (e.g. <a ...>Text</a> or <button ...>Text</button>)
+            if (!updated && targetText && targetText.length > 1 && code.includes(targetText)) {
+                const textIdx = code.indexOf(targetText);
                 const tagStart = code.lastIndexOf('<', textIdx);
                 const tagEnd = code.indexOf('>', tagStart);
                 if (tagStart !== -1 && tagEnd !== -1 && tagEnd < textIdx) {
                     const tagSnippet = code.slice(tagStart, tagEnd + 1);
-                    if (/className=["'{]/.test(tagSnippet)) {
-                        const updatedTag = tagSnippet.replace(/className=(["'{][^"'}]+["'}])/, `className="${newClassString}"`);
+                    const tagMatch = tagSnippet.match(/^<([a-zA-Z0-9_-]+)/);
+                    if (!targetTag || (tagMatch && tagMatch[1].toLowerCase() === targetTag)) {
+                        let updatedTag = tagSnippet;
+                        if (/className=["'{]/.test(tagSnippet)) {
+                            updatedTag = tagSnippet.replace(/className=(["'{][^"'}]+["'}])/, `className="${newClassString}"`);
+                        } else {
+                            updatedTag = tagSnippet.replace(/>$/, ` className="${newClassString}">`);
+                        }
                         code = code.slice(0, tagStart) + updatedTag + code.slice(tagEnd + 1);
-                    } else {
-                        const updatedTag = tagSnippet.replace(/>$/, ` className="${newClassString}">`);
-                        code = code.slice(0, tagStart) + updatedTag + code.slice(tagEnd + 1);
+                        updated = true;
                     }
                 }
             }
 
-            setFileContents(prev => ({ ...prev, [targetPath]: code }));
-            if (activeFile?.path === targetPath) {
-                setFileContent(code);
+            // Strategy 2: Match by Tag + Href (for <a> links)
+            if (!updated && targetTag === 'a' && targetHref && code.includes(targetHref)) {
+                const hrefIdx = code.indexOf(targetHref);
+                const tagStart = code.lastIndexOf('<', hrefIdx);
+                const tagEnd = code.indexOf('>', hrefIdx);
+                if (tagStart !== -1 && tagEnd !== -1) {
+                    const tagSnippet = code.slice(tagStart, tagEnd + 1);
+                    let updatedTag = tagSnippet;
+                    if (/className=["'{]/.test(tagSnippet)) {
+                        updatedTag = tagSnippet.replace(/className=(["'{][^"'}]+["'}])/, `className="${newClassString}"`);
+                    } else {
+                        updatedTag = tagSnippet.replace(/>$/, ` className="${newClassString}">`);
+                    }
+                    code = code.slice(0, tagStart) + updatedTag + code.slice(tagEnd + 1);
+                    updated = true;
+                }
             }
-            setUnsaved(true);
-            triggerVisualAutoSave(targetPath, code);
+
+            // Strategy 3: Match by specific unique multi-class on that tag (only if distinct enough)
+            if (!updated && origClass && origClass.length > 8 && code.includes(origClass)) {
+                const classIdx = code.indexOf(origClass);
+                const tagStart = code.lastIndexOf('<', classIdx);
+                const tagEnd = code.indexOf('>', classIdx);
+                if (tagStart !== -1 && tagEnd !== -1) {
+                    const tagSnippet = code.slice(tagStart, tagEnd + 1);
+                    const tagMatch = tagSnippet.match(/^<([a-zA-Z0-9_-]+)/);
+                    if (!targetTag || (tagMatch && tagMatch[1].toLowerCase() === targetTag)) {
+                        code = code.slice(0, tagStart) + tagSnippet.replace(origClass, newClassString) + code.slice(tagEnd + 1);
+                        updated = true;
+                    }
+                }
+            }
+
+            // Fallback: only if exact match found and distinct
+            if (!updated && origClass && origClass.length > 15 && code.includes(origClass)) {
+                code = code.replace(origClass, newClassString);
+                updated = true;
+            }
+
+            if (updated) {
+                setFileContents(prev => ({ ...prev, [targetPath]: code }));
+                if (activeFile?.path === targetPath) {
+                    setFileContent(code);
+                }
+                setUnsaved(true);
+                triggerVisualAutoSave(targetPath, code);
+            }
 
             setSelectedElement(prev => ({
                 ...prev,
@@ -3007,18 +3083,70 @@ export default function Workspace() {
         }
     };
 
+    // Check GitHub OAuth status when modal opens
+    useEffect(() => {
+        if (showGithubModal && !githubOAuthChecked) {
+            api.get('/api/github/status').then(({ data }) => {
+                setGithubConnected(data.connected);
+                setGithubOAuthUsername(data.username || null);
+                setGithubOAuthChecked(true);
+            }).catch(() => setGithubOAuthChecked(true));
+        }
+    }, [showGithubModal, githubOAuthChecked]);
+
+    const handleGithubConnect = () => {
+        if (!user?._id) return toast.error('Please log in first');
+        setGithubConnecting(true);
+        const popup = window.open(
+            `/api/github/oauth/connect?userId=${user._id}`,
+            'github-oauth',
+            'width=600,height=700,top=100,left=200'
+        );
+        const onMsg = (e) => {
+            if (e.data?.type === 'GITHUB_OAUTH_SUCCESS') {
+                setGithubConnected(true);
+                setGithubOAuthUsername(e.data.username);
+                toast.success(`GitHub connected as @${e.data.username}!`);
+                window.removeEventListener('message', onMsg);
+                setGithubConnecting(false);
+            } else if (e.data?.type === 'GITHUB_OAUTH_ERROR') {
+                toast.error(e.data.error || 'GitHub connection failed');
+                window.removeEventListener('message', onMsg);
+                setGithubConnecting(false);
+            }
+        };
+        window.addEventListener('message', onMsg);
+        // Cleanup if popup closed manually
+        const timer = setInterval(() => {
+            if (popup?.closed) {
+                clearInterval(timer);
+                window.removeEventListener('message', onMsg);
+                setGithubConnecting(false);
+            }
+        }, 500);
+    };
+
+    const handleGithubDisconnect = async () => {
+        try {
+            await api.delete('/api/github/disconnect');
+            setGithubConnected(false);
+            setGithubOAuthUsername(null);
+            toast.success('GitHub disconnected');
+        } catch {
+            toast.error('Failed to disconnect');
+        }
+    };
+
     const handleGithubPush = async (e) => {
         e?.preventDefault();
-        if (!githubToken.trim()) return toast.error('Please enter your GitHub Personal Access Token');
+        if (!githubConnected) return toast.error('Please connect your GitHub account first');
         if (!githubRepoName.trim()) return toast.error('Please enter a repository name');
 
         try {
             setGithubPushing(true);
             setGithubPushResult(null);
-            localStorage.setItem('genweb_gh_token', githubToken.trim());
 
             const { data } = await api.post(`/api/projects/${projectId}/github/push`, {
-                token: githubToken.trim(),
                 repoName: githubRepoName.trim(),
                 branch: githubBranch.trim() || 'main',
                 commitMessage: githubCommitMsg.trim() || 'feat: update website components via Code2Cloud'
@@ -3027,7 +3155,13 @@ export default function Workspace() {
             setGithubPushResult(data);
             toast.success('Committed & pushed to GitHub!');
         } catch (err) {
-            toast.error(err.response?.data?.message || 'GitHub push failed');
+            const errData = err.response?.data;
+            if (errData?.code === 'GITHUB_NOT_CONNECTED') {
+                setGithubConnected(false);
+                toast.error('GitHub session expired. Please reconnect.');
+            } else {
+                toast.error(errData?.message || 'GitHub push failed');
+            }
         } finally {
             setGithubPushing(false);
         }
@@ -3042,7 +3176,6 @@ export default function Workspace() {
             const { data } = await api.post(`/api/projects/${projectId}/github/import`, {
                 repoUrl: githubImportUrl.trim(),
                 branch: githubBranch.trim() || undefined,
-                token: githubToken.trim() || undefined
             });
 
             toast.success(`Imported ${data.filesImported} files from GitHub!`);
@@ -3746,7 +3879,7 @@ export default function Workspace() {
                 {/* ------------------------------------------------------------- */}
                 {/* CENTER AREA: CODE EDITOR & LIVE PREVIEW CANVAS */}
                 {/* ------------------------------------------------------------- */}
-                <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
                     {/* Crash / Unsaved Local Draft Recovery Banner */}
                     <AnimatePresence>
                         {recoveredDraft && (
@@ -4084,11 +4217,12 @@ export default function Workspace() {
                         </div>
                     )}
                 </div>
+            </div>
 
-                {/* ------------------------------------------------------------- */}
-                {/* RIGHT SIDEBAR: PROFESSIONAL DOCKED PROPERTIES INSPECTOR */}
-                    {/* ------------------------------------------------------------- */}
-                    <AnimatePresence>
+            {/* ------------------------------------------------------------- */}
+            {/* RIGHT SIDEBAR: PROFESSIONAL DOCKED PROPERTIES INSPECTOR */}
+            {/* ------------------------------------------------------------- */}
+            <AnimatePresence>
                         {isInspectorActive && selectedElement && (
                             <motion.aside
                                 initial={{ width: 0, opacity: 0 }}
@@ -4913,7 +5047,6 @@ export default function Workspace() {
                             </motion.aside>
                         )}
                     </AnimatePresence>
-                </div>
             </div>
 
             {/* Version History Modal */}
@@ -5086,82 +5219,96 @@ export default function Workspace() {
                             {/* Tab 1: Push */}
                             {githubTab === 'push' && (
                                 <form onSubmit={handleGithubPush} className="py-4 space-y-3.5">
-                                    <div>
-                                        <div className="flex items-center justify-between mb-1">
-                                            <label className="text-xs font-semibold text-slate-300">
-                                                Personal Access Token (PAT)
-                                            </label>
-                                            <a
-                                                href="https://github.com/settings/tokens/new?scopes=repo&description=Code2Cloud+AI+Integration"
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="text-[10px] text-indigo-400 hover:underline flex items-center gap-0.5"
+
+                                    {/* GitHub OAuth Connect Section */}
+                                    {!githubConnected ? (
+                                        <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 flex flex-col items-center gap-3">
+                                            <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
+                                                <GithubIcon className="w-5 h-5 text-white" />
+                                            </div>
+                                            <div className="text-center">
+                                                <p className="text-xs font-semibold text-white">Connect GitHub Account</p>
+                                                <p className="text-[10px] text-slate-400 mt-0.5">One-time OAuth login — no token needed</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={handleGithubConnect}
+                                                disabled={githubConnecting}
+                                                className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-slate-700 to-slate-600 hover:from-slate-600 hover:to-slate-500 disabled:opacity-50 transition-all border border-white/10 shadow"
                                             >
-                                                <span>Generate PAT</span>
-                                                <ExternalLink className="w-2.5 h-2.5" />
-                                            </a>
+                                                {githubConnecting ? (
+                                                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                                ) : (
+                                                    <GithubIcon className="w-3.5 h-3.5" />
+                                                )}
+                                                <span>{githubConnecting ? 'Connecting...' : 'Connect with GitHub'}</span>
+                                            </button>
                                         </div>
-                                        <input
-                                            type="password"
-                                            value={githubToken}
-                                            onChange={e => setGithubToken(e.target.value)}
-                                            placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                                            className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 font-mono"
-                                        />
-                                        <p className="text-[10px] text-slate-500 mt-1">Saved locally in your browser for seamless one-click commits.</p>
-                                    </div>
+                                    ) : (
+                                        <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                                                <span className="text-xs font-semibold text-emerald-300">Connected as</span>
+                                                <span className="text-xs font-mono text-white">@{githubOAuthUsername}</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={handleGithubDisconnect}
+                                                className="text-[10px] text-slate-400 hover:text-red-400 transition-colors"
+                                            >
+                                                Disconnect
+                                            </button>
+                                        </div>
+                                    )}
 
-                                    <div className="grid grid-cols-2 gap-3">
+                                    {/* Repo fields — only shown when connected */}
+                                    {githubConnected && (<>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="text-xs font-semibold text-slate-300 mb-1 block">Repository Name</label>
+                                                <input
+                                                    type="text"
+                                                    value={githubRepoName}
+                                                    onChange={e => setGithubRepoName(e.target.value)}
+                                                    placeholder="my-awesome-site"
+                                                    className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 font-mono"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-xs font-semibold text-slate-300 mb-1 block">Target Branch</label>
+                                                <input
+                                                    type="text"
+                                                    value={githubBranch}
+                                                    onChange={e => setGithubBranch(e.target.value)}
+                                                    placeholder="main"
+                                                    className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 font-mono"
+                                                />
+                                            </div>
+                                        </div>
+
                                         <div>
-                                            <label className="text-xs font-semibold text-slate-300 mb-1 block">Repository Name</label>
+                                            <label className="text-xs font-semibold text-slate-300 mb-1 block">Commit Message</label>
                                             <input
                                                 type="text"
-                                                value={githubRepoName}
-                                                onChange={e => setGithubRepoName(e.target.value)}
-                                                placeholder="my-awesome-site"
-                                                className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 font-mono"
+                                                value={githubCommitMsg}
+                                                onChange={e => setGithubCommitMsg(e.target.value)}
+                                                className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500"
                                             />
                                         </div>
-                                        <div>
-                                            <label className="text-xs font-semibold text-slate-300 mb-1 block">Target Branch</label>
-                                            <input
-                                                type="text"
-                                                value={githubBranch}
-                                                onChange={e => setGithubBranch(e.target.value)}
-                                                placeholder="main"
-                                                className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 font-mono"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <label className="text-xs font-semibold text-slate-300 mb-1 block">Commit Message</label>
-                                        <input
-                                            type="text"
-                                            value={githubCommitMsg}
-                                            onChange={e => setGithubCommitMsg(e.target.value)}
-                                            placeholder="feat: update components"
-                                            className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500"
-                                        />
-                                    </div>
+                                    </>)}
 
                                     {githubPushResult && (
-                                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
-                                            <div className="flex items-center gap-2">
-                                                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                                                <div>
-                                                    <p className="text-xs font-bold text-emerald-300">Push Succeeded!</p>
-                                                    <p className="text-[10px] text-slate-400 font-mono mt-0.5">SHA: {githubPushResult.commitSha?.slice(0, 7)}</p>
-                                                </div>
-                                            </div>
+                                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 space-y-1">
+                                            <p className="font-semibold">✓ Push successful!</p>
+                                            <p className="text-[10px] text-slate-400 font-mono mt-0.5">SHA: {githubPushResult.commitSha?.slice(0, 7)}</p>
                                             <a
                                                 href={githubPushResult.repoUrl}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                                                className="inline-flex items-center gap-1 text-indigo-400 hover:underline text-[10px]"
                                             >
-                                                <span>View Repo</span>
-                                                <ExternalLink className="w-3 h-3" />
+                                                <span>View on GitHub</span>
+                                                <ExternalLink className="w-2.5 h-2.5" />
                                             </a>
                                         </div>
                                     )}
@@ -5176,8 +5323,8 @@ export default function Workspace() {
                                         </button>
                                         <button
                                             type="submit"
-                                            disabled={githubPushing || !githubToken.trim() || !githubRepoName.trim()}
-                                            className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-indigo-500 to-purple-600 hover:opacity-95 disabled:opacity-40 transition-all shadow-lg shadow-indigo-500/20"
+                                            disabled={githubPushing || !githubConnected || !githubRepoName.trim()}
+                                            className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-500 to-indigo-600 hover:opacity-95 disabled:opacity-40 transition-all shadow-lg shadow-purple-500/20"
                                         >
                                             {githubPushing ? (
                                                 <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -5190,8 +5337,7 @@ export default function Workspace() {
                                 </form>
                             )}
 
-                            {/* Tab 2: Import */}
-                            {githubTab === 'import' && (
+                                                        {githubTab === 'import' && (
                                 <form onSubmit={handleGithubImport} className="py-4 space-y-3.5">
                                     <div>
                                         <label className="text-xs font-semibold text-slate-300 mb-1 block">Repository URL or Owner/Repo</label>
@@ -5216,12 +5362,12 @@ export default function Workspace() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="text-xs font-semibold text-slate-300 mb-1 block">PAT (Required for private)</label>
+                                            <label className="text-xs font-semibold text-slate-300 mb-1 block">Branch (Optional)</label>
                                             <input
-                                                type="password"
-                                                value={githubToken}
-                                                onChange={e => setGithubToken(e.target.value)}
-                                                placeholder="ghp_..."
+                                                type="text"
+                                                value={githubBranch}
+                                                onChange={e => setGithubBranch(e.target.value)}
+                                                placeholder="main"
                                                 className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs outline-none focus:border-indigo-500 font-mono"
                                             />
                                         </div>
