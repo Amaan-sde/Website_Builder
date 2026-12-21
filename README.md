@@ -373,6 +373,16 @@ For SSL termination, EC2 topology, and CI/CD container rollouts, refer to **[DEP
 
 ---
 
+## 👥 Collaborators
+
+- **[Amaan Khan](https://github.com/Amaan-sde)** — Project Lead & Full-Stack / Cloud Architecture
+- **[Lakshita Pandey](https://github.com/lakshita321)** — Collaborator
+- **[Anushka Joshi](https://github.com/joshianushka)** — Collaborator
+- **[Bhumika Padiyar](https://github.com/bhumikapadiyar)** — Collaborator
+- **[Harshit](https://github.com/Harshit212408)** — Collaborator
+
+---
+
 <div align="center">
 
 Built by **[Amaan Khan](https://github.com/Amaan-sde)** &bull; Live at **[code2cloud.online](https://code2cloud.online)**
